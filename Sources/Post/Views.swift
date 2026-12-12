@@ -10,7 +10,7 @@ struct RootView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Top(c: c).frame(height: 38)
+            Alerts(c: c).frame(height: 28).padding(.bottom, 10)
             if c.mode == .reply, let d = c.reply {
                 Composer(c: c, d: d, isReply: true)
             } else {
@@ -19,7 +19,7 @@ struct RootView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.paper)
+        .background(Theme.body)
         .ignoresSafeArea()
     }
 }
@@ -30,9 +30,9 @@ struct ComposeView: View {
 
     var body: some View {
         Composer(c: c, d: c.compose, isReply: false)
-            .padding(.top, 34)
+            .padding(.top, 38)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Theme.paper)
+            .background(Theme.body)
             .ignoresSafeArea()
     }
 }
@@ -87,33 +87,28 @@ enum MenuHorn {
     }
 }
 
-/// What the round is, or where in it you are. Notices and errors on the right while they have something to say.
-private struct Top: View {
+/// What went wrong, in words beside the window's own buttons, while there is something to say.
+private struct Alerts: View {
     @ObservedObject var c: Carrier
 
     var body: some View {
         HStack(spacing: 16) {
-            if c.mode == .list && c.phase == .ready && !c.rows.isEmpty {
-                Text("Delivered \(clock(c.delivered))").font(Theme.sans(13, .semibold)).foregroundStyle(Theme.ink).monospacedDigit()
-            }
-            Spacer()
+            Spacer(minLength: 0)
             if let n = c.notice {
-                Text(n).foregroundStyle(Theme.alarm)
-            }
-            if let e = c.error {
-                Text("Error").foregroundStyle(Theme.alarm).help(e)
+                Text(n)
+            } else if let e = c.error {
+                Text(firstLine(e)).help(e)
             }
             if c.mode == .list && c.earlyToday > 0 {
-                Text("Early \(c.earlyToday)").foregroundStyle(Theme.alarm).help("Rounds you fetched before their time today.")
-            }
-            if c.phase == .ready && !c.rows.isEmpty {
-                Text(c.mode == .list ? "\(c.rows.count) left" : "\(c.sel + 1) of \(c.rows.count)").foregroundStyle(Theme.pencil).monospacedDigit()
+                Text("\(c.earlyToday) fetched early").fixedSize().help("Rounds you fetched before their time today.")
             }
         }
         .font(Theme.sans(13))
+        .foregroundStyle(Theme.ink)
         .lineLimit(1)
+        .offset(y: Theme.drop(13))
         .padding(.leading, 86)
-        .padding(.trailing, 20)
+        .padding(.trailing, Theme.margin)
     }
 }
 
@@ -127,9 +122,10 @@ private struct Screen: View {
         case .needClient:
             Message(head: "Add a client file", sentence: "Save your Google OAuth client as ~/.config/post/client.json, then reopen Post.")
         case .needSignIn:
-            VStack(spacing: 18) {
-                Message(head: "Sign in", sentence: "Post needs Gmail access to read, send and trash mail.")
-                Key(title: "Sign in") { c.signIn() }
+            VStack(alignment: .leading, spacing: 0) {
+                Message(head: "Sign in", sentence: "Post needs Gmail access to read, send and trash mail.").fixedSize(horizontal: false, vertical: true)
+                Key(title: "Sign in") { c.signIn() }.padding(.horizontal, Theme.margin).padding(.top, 20)
+                Spacer(minLength: 0)
             }
         case .signingIn:
             Message(head: "Finish in your browser", sentence: "Post waits five minutes for Google's consent screen.")
@@ -138,22 +134,26 @@ private struct Screen: View {
         case .ready where c.mode == .read:
             Reader(c: c)
         case .ready:
-            Rows(c: c)
+            VStack(spacing: 0) {
+                Headline(text: "\(c.rows.count) left", side: "Delivered \(clock(c.delivered))")
+                Rows(c: c)
+            }
         }
     }
 }
 
-/// One line and one sentence under it.
+/// A headline and one sentence under it.
 private struct Message: View {
     let head: String
     let sentence: String
 
     var body: some View {
-        VStack(spacing: 8) {
-            Text(head).font(Theme.sans(15, .semibold)).foregroundStyle(Theme.ink).monospacedDigit()
-            Text(sentence).font(Theme.sans(13)).foregroundStyle(Theme.pencil).multilineTextAlignment(.center)
+        VStack(alignment: .leading, spacing: 8) {
+            Headline(text: head)
+            Text(sentence).font(Theme.sans(15)).lineSpacing(Theme.leading).foregroundStyle(Theme.soft).padding(.horizontal, Theme.margin)
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -179,6 +179,9 @@ private struct Rows: View {
                             .id(m.id)
                     }
                 }
+                .padding(.horizontal, Theme.margin - 12)
+                .padding(.vertical, 14)
+                .background(QuietScroller())
             }
             .scrollIndicators(.automatic)
             .onChange(of: c.sel) { _, i in
@@ -195,18 +198,18 @@ private struct Row: View {
     let hovered: Bool
 
     var body: some View {
-        HStack(spacing: 14) {
-            Text(m.from).font(Theme.sans(13, .medium)).foregroundStyle(Theme.ink)
-                .frame(width: 160, alignment: .leading)
-            Text(m.subject.isEmpty ? "(no subject)" : m.subject).font(Theme.sans(13)).foregroundStyle(selected ? Theme.ink : Theme.pencil)
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(m.from).foregroundStyle(Theme.ink).frame(width: 142, alignment: .leading)
+            Text(m.subject.isEmpty ? "(no subject)" : m.subject).foregroundStyle(selected ? Theme.ink : Theme.soft)
             Spacer(minLength: 0)
-            Text(when(m.at)).font(Theme.sans(12)).foregroundStyle(Theme.pencil).monospacedDigit()
+            Text(when(m.at)).font(Theme.sans(12)).foregroundStyle(Theme.soft).fixedSize()
         }
+        .font(Theme.sans(15))
         .lineLimit(1)
-        .padding(.horizontal, 20)
+        .offset(y: Theme.drop(15))
+        .padding(.horizontal, 12)
         .frame(height: 36)
-        .background(selected ? Theme.sel : hovered ? Theme.hover : .clear)
-        .overlay(alignment: .bottom) { Theme.rule.frame(height: 1) }
+        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.sel).opacity(selected ? 1 : hovered ? 0.5 : 0))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
@@ -221,53 +224,58 @@ private struct Reader: View {
         if let m = c.current {
             let l = c.letters[m.id]
             VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(m.subject.isEmpty ? "(no subject)" : m.subject)
-                        .font(Theme.sans(20, .semibold)).foregroundStyle(Theme.ink).lineLimit(3)
-                        .padding(.bottom, 10)
+                Headline(text: m.subject.isEmpty ? "(no subject)" : m.subject, side: c.place, size: 22)
+                VStack(alignment: .leading, spacing: Theme.leading - 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(m.from).font(Theme.sans(13, .medium)).foregroundStyle(Theme.ink)
+                        Text(m.from).foregroundStyle(Theme.ink)
                         if let a = l.flatMap({ addresses($0.from).first }), a.email != m.from {
-                            Text(a.email).foregroundStyle(Theme.pencil)
+                            Text(a.email)
                         }
                         Spacer(minLength: 8)
-                        Text(when(m.at)).foregroundStyle(Theme.pencil).monospacedDigit()
+                        Text(when(m.at))
                     }
                     if let l {
-                        Text(recipients(l)).foregroundStyle(Theme.pencil)
+                        Text(recipients(l))
                         if !l.attachments.isEmpty {
-                            Text("Attachments open in Gmail: \(l.attachments.joined(separator: ", "))").foregroundStyle(Theme.pencil)
+                            Text("Attachments open in Gmail: \(l.attachments.joined(separator: ", "))")
                         }
                     }
                 }
                 .font(Theme.sans(13))
+                .lineSpacing(Theme.leading - 2)
+                .foregroundStyle(Theme.soft)
                 .lineLimit(2)
                 .textSelection(.enabled)
-                .padding(.horizontal, 28)
-                .padding(.top, 4)
-                .padding(.bottom, 14)
-                Theme.rule.frame(height: 1).padding(.horizontal, 28)
+                .padding(.horizontal, Theme.margin)
+                .padding(.top, 14)
+                .padding(.bottom, 8)
 
                 if let l {
                     if let t = l.text {
                         ScrollView {
                             Text(linked(t))
                                 .font(Theme.sans(15))
-                                .lineSpacing(5)
+                                .lineSpacing(Theme.leading)
                                 .foregroundStyle(Theme.ink)
+                                .tint(Theme.ink)
                                 .textSelection(.enabled)
                                 .frame(maxWidth: 600, alignment: .leading)
-                                .padding(.horizontal, 28)
-                                .padding(.top, 16)
+                                .padding(.horizontal, Theme.margin)
+                                .padding(.top, 20)
                                 .padding(.bottom, 24)
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(QuietScroller())
                         }
                     } else if let h = l.html {
-                        // HTML bodies carry an 8 pt margin of their own; 20 more lines them up with the header.
-                        MailWeb(html: h).padding(.horizontal, 20).padding(.top, 6)
+                        // HTML mail is made for white paper, so it gets a white sheet in both themes.
+                        // Its body carries an 8 pt margin of its own; 4 more lines the text up with the header.
+                        MailWeb(html: h).padding(4).background(.white).clipShape(RoundedRectangle(cornerRadius: 8))
+                            .padding(.horizontal, Theme.margin - 12).padding(.top, 8)
                     } else {
-                        Message(head: "No text", sentence: "This message has nothing to read here. G opens it in Gmail.")
-                            .frame(maxHeight: .infinity)
+                        Text("This message has nothing to read here. G opens it in Gmail.")
+                            .font(Theme.sans(15)).foregroundStyle(Theme.soft)
+                            .padding(.horizontal, Theme.margin).padding(.top, 12)
+                        Spacer(minLength: 0)
                     }
                 } else {
                     Color.clear
@@ -295,6 +303,7 @@ private struct Reader: View {
         for match in detector?.matches(in: s, range: NSRange(s.startIndex..., in: s)) ?? [] {
             if let url = match.url, let r = Range(match.range, in: s), let ar = Range(r, in: a) {
                 a[ar].link = url
+                a[ar].underlineStyle = .single
             }
         }
         return a
@@ -352,7 +361,7 @@ enum Mailroom {
     }
 }
 
-/// Every key the screen takes, printed as keycaps. The footer is the manual.
+/// The keys the screen takes, printed. The footer is the manual.
 private struct Footer: View {
     @ObservedObject var c: Carrier
 
@@ -361,8 +370,6 @@ private struct Footer: View {
             if c.phase == .ready && !c.rows.isEmpty {
                 if c.mode == .read {
                     Hint(key: "esc", label: "Back") { c.mode = .list }
-                } else {
-                    Hint(key: "↵", label: "Read") { c.read() }
                 }
                 Hint(key: "Space", label: "Keep") { c.act(c.sel, .keep) }
                 Hint(key: "E", label: "Archive") { c.act(c.sel, .archive) }
@@ -381,8 +388,7 @@ private struct Footer: View {
                 }
             }
         }
-        .padding(.horizontal, 20)
-        .frame(height: 52)
-        .overlay(alignment: .top) { Theme.rule.frame(height: 1) }
+        .padding(.horizontal, Theme.margin)
+        .frame(height: 68)
     }
 }

@@ -87,28 +87,20 @@ struct Composer: View {
     var body: some View {
         let people = c.people
         VStack(spacing: 0) {
+            Headline(text: isReply ? d.subject : "New mail", side: isReply ? c.place : "", size: isReply ? 22 : 26)
             VStack(alignment: .leading, spacing: 0) {
-                if isReply {
-                    Text(d.subject).font(Theme.sans(13)).foregroundStyle(Theme.pencil).lineLimit(1).padding(.bottom, 10)
-                    Theme.rule.frame(height: 1)
-                }
                 RecipientField(label: "To", text: $d.to, people: people, focus: $focus, me: .to).zIndex(3)
-                Theme.rule.frame(height: 1)
                 if isReply || !d.cc.isEmpty {
                     RecipientField(label: "Cc", text: $d.cc, people: people, focus: $focus, me: .cc).zIndex(2)
-                    Theme.rule.frame(height: 1)
                 }
                 if !isReply {
-                    HStack(alignment: .firstTextBaseline, spacing: 0) {
-                        Text("Subject").font(Theme.sans(13)).foregroundStyle(Theme.pencil).frame(width: 60, alignment: .leading)
-                        TextField("", text: $d.subject).textFieldStyle(.plain).font(Theme.sans(14)).foregroundStyle(Theme.ink)
-                            .focused($focus, equals: .subject)
+                    Line(label: "Subject", editing: focus == .subject) {
+                        TextField("", text: $d.subject).focused($focus, equals: .subject).accessibilityLabel("Subject")
                     }
-                    .frame(height: 40)
-                    Theme.rule.frame(height: 1)
                 }
             }
-            .padding(.horizontal, 28)
+            .padding(.horizontal, Theme.margin)
+            .padding(.top, 10)
             .zIndex(1)
 
             // The editor grows with its text, so the sign-off sits one empty line under the last line typed.
@@ -116,8 +108,9 @@ struct Composer: View {
                 VStack(alignment: .leading, spacing: 0) {
                     TextEditor(text: $d.body, selection: $d.selection)
                         .font(Theme.sans(15))
-                        .lineSpacing(5)
+                        .lineSpacing(Theme.leading)
                         .foregroundStyle(Theme.ink)
+                        .tint(Theme.ink)
                         .scrollDisabled(true)
                         .scrollContentBackground(.hidden)
                         .focused($focus, equals: .body)
@@ -127,35 +120,64 @@ struct Composer: View {
                     if !d.signOff.isEmpty {
                         Text(d.signOff.joined(separator: "\n"))
                             .font(Theme.sans(15))
-                            .lineSpacing(5)
-                            .foregroundStyle(Theme.pencil)
-                            .padding(.top, 20)
+                            .lineSpacing(Theme.leading)
+                            .foregroundStyle(Theme.soft)
+                            .padding(.top, 24 + Theme.leading)
                             .accessibilityLabel("Sign-off, added to every mail")
                     }
                 }
-                .padding(.horizontal, 28)
-                .padding(.vertical, 14)
+                .padding(.horizontal, Theme.margin)
+                .padding(.top, 22)
+                .padding(.bottom, 14)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .background(QuietScroller())
             }
 
             HStack(spacing: 18) {
                 Hint(key: "esc", label: isReply ? "Discard" : "Close") { c.discard(d) }
                 if let e = d.error {
-                    Text(e).font(Theme.sans(13)).foregroundStyle(Theme.alarm).lineLimit(1).truncationMode(.tail)
+                    Text(firstLine(e)).font(Theme.sans(13)).foregroundStyle(Theme.ink).lineLimit(1).offset(y: Theme.drop(13)).help(e)
                 } else {
-                    Text("⌘B bold   ⌘I italic   ⌘K link   - list").font(Theme.sans(12)).foregroundStyle(Theme.pencil).lineLimit(1)
+                    Text("⌘B bold   ⌘I italic   ⌘K link   - list").font(Theme.sans(12)).foregroundStyle(Theme.soft).lineLimit(1).offset(y: Theme.drop(12))
                 }
                 Spacer(minLength: 12)
                 SendKey { c.send(d) }
             }
-            .padding(.horizontal, 20)
-            .frame(height: 52)
-            .overlay(alignment: .top) { Theme.rule.frame(height: 1) }
+            .padding(.horizontal, Theme.margin)
+            .frame(height: 68)
         }
         .onAppear { focus = isReply || !d.to.isEmpty ? .body : .to }
         .onChange(of: c.composing) { _, on in
             if on && !isReply { focus = d.to.isEmpty ? .to : .body }
         }
+    }
+}
+
+/// A label and the value you type. The field shows its box only while it has the caret.
+private struct Line<Field: View>: View {
+    let label: String
+    let editing: Bool
+    @ViewBuilder let field: Field
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text(label).font(Theme.sans(13)).foregroundStyle(Theme.soft).offset(y: Theme.drop(13)).frame(width: 64, alignment: .leading)
+            field
+                .textFieldStyle(.plain)
+                .font(Theme.sans(15))
+                .foregroundStyle(Theme.ink)
+                .tint(Theme.ink)
+                .offset(y: Theme.drop(15))
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background {
+                    if editing {
+                        RoundedRectangle(cornerRadius: 8).fill(Theme.key)
+                        RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.edge)
+                    }
+                }
+        }
+        .frame(height: 32)
     }
 }
 
@@ -178,17 +200,14 @@ private struct RecipientField: View {
     var body: some View {
         let editing = focus.wrappedValue == me
         let hits = editing ? suggest(people, fragment) : []
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Text(label).font(Theme.sans(13)).foregroundStyle(Theme.pencil).frame(width: 60, alignment: .leading)
+        Line(label: label, editing: editing) {
             TextField("", text: $text)
-                .textFieldStyle(.plain)
-                .font(Theme.sans(14))
-                .foregroundStyle(Theme.ink)
+                .accessibilityLabel(label)
                 .opacity(editing ? 1 : 0)
                 .overlay(alignment: .leading) {
                     if !editing {
                         Text(addresses(text).map { $0.name.isEmpty ? $0.email : $0.name }.joined(separator: ", "))
-                            .font(Theme.sans(14)).foregroundStyle(Theme.ink).lineLimit(1).allowsHitTesting(false)
+                            .lineLimit(1).allowsHitTesting(false)
                     }
                 }
                 .focused(focus, equals: me)
@@ -198,7 +217,6 @@ private struct RecipientField: View {
                 .onKeyPress(.tab) { take(hits) }
                 .onChange(of: text) { pick = 0 }
         }
-        .frame(height: 40)
         .overlay(alignment: .topLeading) {
             if !hits.isEmpty {
                 VStack(spacing: 0) {
@@ -206,23 +224,23 @@ private struct RecipientField: View {
                         HStack(spacing: 12) {
                             Text(p.name.isEmpty ? p.email : p.name).foregroundStyle(Theme.ink)
                             Spacer(minLength: 8)
-                            if !p.name.isEmpty { Text(p.email).foregroundStyle(Theme.pencil) }
+                            if !p.name.isEmpty { Text(p.email).foregroundStyle(Theme.soft) }
                         }
                         .font(Theme.sans(13))
                         .lineLimit(1)
-                        .padding(.horizontal, 10)
-                        .frame(height: 28)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(i == pick ? Theme.sel : .clear))
+                        .offset(y: Theme.drop(13))
+                        .padding(.horizontal, 8)
+                        .frame(height: 30)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(i == pick ? Theme.pick : .clear))
                         .contentShape(Rectangle())
                         .onTapGesture { accept(p) }
                     }
                 }
                 .padding(4)
-                .frame(width: 330)
-                .background(RoundedRectangle(cornerRadius: 7).fill(Theme.paper))
-                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.rule))
-                .shadow(color: .black.opacity(0.14), radius: 12, y: 6)
-                .offset(x: 52, y: 36)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Theme.key).shadow(color: .black.opacity(0.12), radius: 9, y: 6))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.edge))
+                .padding(.leading, 64)
+                .offset(y: 35)
             }
         }
     }

@@ -45,6 +45,9 @@ func restore(_ rows: [Mail], sel: Int, mail: Mail, at: Int) -> ([Mail], Int) {
     return (out, !rows.isEmpty && sel >= at ? sel + 1 : sel)
 }
 
+/// What an error says before its details, short enough for one line.
+func firstLine(_ s: String) -> String { String(s.prefix { !$0.isNewline }) }
+
 @MainActor
 final class Carrier: ObservableObject {
     enum Phase { case starting, needClient, needSignIn, signingIn, ready }
@@ -90,6 +93,8 @@ final class Carrier: ObservableObject {
     var idle: Bool { phase == .ready && rows.isEmpty && !peek && reply == nil }
     var next: Date { Schedule.nextSlot(after: Date(timeIntervalSince1970: TimeInterval(saved.last)), every: saved.every) }
     var earlyToday: Int { saved.early_day == Self.today() ? saved.early : 0 }
+    /// Where in the round you are, such as "1 of 7".
+    var place: String { rows.isEmpty ? "" : "\(sel + 1) of \(rows.count)" }
     var current: Mail? { rows.indices.contains(sel) ? rows[sel] : nil }
 
     init() {
@@ -466,7 +471,7 @@ final class Carrier: ObservableObject {
     private static func describe(_ e: Error) -> String {
         switch e {
         case Fail.other(let s): s
-        case Gmail.Status.code(let c, let body): "HTTP \(c): \(body)"
+        case Gmail.Status.code(let c, let body): "Gmail error \(c)\n\(body)"
         case Gmail.Status.busy: "Gmail is busy. Try again in a minute."
         default: e.localizedDescription
         }

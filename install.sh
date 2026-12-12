@@ -26,9 +26,6 @@ done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/Post.icns"
 rm -rf "$ICONSET"
 cp assets/posthorn.svg "$APP/Contents/Resources/posthorn.svg"
-# IBM Plex Sans under the SIL Open Font License, which travels with it. ATSApplicationFontsPath loads it.
-mkdir -p "$APP/Contents/Resources/Fonts"
-cp assets/fonts/IBMPlexSans-Variable.ttf assets/fonts/OFL.txt "$APP/Contents/Resources/Fonts/"
 
 VERSION=0.7.0
 cat > "$APP/Contents/Info.plist" <<PLIST
@@ -48,7 +45,6 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>LSUIElement</key><true/>
-  <key>ATSApplicationFontsPath</key><string>Fonts</string>
   <key>NSContactsUsageDescription</key><string>Post suggests addresses from Contacts as you write mail.</string>
 </dict>
 </plist>

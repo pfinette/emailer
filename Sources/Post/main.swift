@@ -39,7 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
-        window.backgroundColor = Theme.paperNS
+        window.backgroundColor = Theme.bodyNS
         window.contentMinSize = Keeper.bigMin
         window.delegate = self
         // A round that lands while you're on another Space opens on the one you're looking at.
@@ -48,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         host.sizingOptions = []
         window.contentView = host
 
-        // About 72 characters of 15 pt Plex per line.
+        // About 72 characters of 15 pt text per line.
         composer = NSWindow(
             contentRect: NSRect(origin: .zero, size: NSSize(width: 540, height: 420)),
             styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
@@ -58,8 +58,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         composer.titleVisibility = .hidden
         composer.titlebarAppearsTransparent = true
         composer.isMovableByWindowBackground = true
-        composer.backgroundColor = Theme.paperNS
-        composer.contentMinSize = NSSize(width: 380, height: 300)
+        composer.backgroundColor = Theme.bodyNS
+        // Wide enough for an error between Close and Send.
+        composer.contentMinSize = NSSize(width: 500, height: 300)
         composer.isReleasedWhenClosed = false
         composer.delegate = self
         composer.collectionBehavior = .moveToActiveSpace
@@ -81,6 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             }
         }
         keeper.apply(idle: carrier.idle, activate: true)
+        syncComposer()
         syncStatus()
         NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.carrier.peek = false }
@@ -238,7 +240,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func menuNeedsUpdate(_ menu: NSMenu) {
         headline.title = switch true {
         case carrier.phase != .ready: "Not signed in"
-        case carrier.error != nil: carrier.error!
+        case carrier.error != nil: firstLine(carrier.error!)
         case !carrier.rows.isEmpty: "A round is waiting"
         default: "Next delivery \(clock(carrier.next))"
         }

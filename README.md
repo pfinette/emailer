@@ -86,11 +86,11 @@ Deliver Every in the posthorn menu sets 60, 90 or 120 minutes between rounds. Cl
 ## Details
 
 - Each round reads its mail in full, so opening a message never waits on the network.
-- Plain-text mail shows in IBM Plex Sans with its links clickable. HTML mail shows as the sender made it, with scripts off and remote images blocked, so tracking pixels never load. Links open in your browser.
+- Plain-text mail shows with its links clickable. HTML mail shows on a white sheet as the sender made it, with scripts off and remote images blocked, so tracking pixels never load. Links open in your browser.
 - Reply all writes to the sender (or Reply-To), To and Cc, minus you and `not-me.txt`. A sent reply marks the original read and leaves it in the inbox.
 - With a sign-off, every mail ends with exactly one empty line, then the sign-off. The HTML Post sends sets no font, size or color, so it reads in the recipient's own defaults.
 - Sending is instant on screen. If Gmail refuses a message, it comes back in a New mail window with the error and your text.
-- Fetching early works, but Post counts it. The title bar shows Early and the count for the rest of the day.
+- Fetching early works, but Post counts it. The top of the window says how many you fetched early for the rest of the day.
 - Between rounds Post is a monochrome posthorn in the menu bar, with no Dock icon. The icon never shows time, because a countdown invites checking. A dot means a round is waiting, and the icon dims while Gmail can't be reached. While the dot shows, clicking the posthorn opens the round instead of the menu.
 - Click the posthorn for a menu with New Mail, then Open Post, Fetch Now and Sign-in Code, then the next delivery time, Deliver Every and Quit.
 - Sign-in Code (⌘L in the window) opens mail from the last 30 minutes whose subject looks like a sign-in: code, verification, sign in, log in, passcode, one-time or magic link. It searches all mail except Sent, Spam and Trash, and shows nothing else.
@@ -142,9 +142,8 @@ cd post
 | `Sources/Post/Composer.swift` | Drafts, the composer and the To field |
 | `Sources/Post/Book.swift` | Contacts for suggestions |
 | `Sources/Post/Schedule.swift` | Delivery slots on the wall clock |
-| `Sources/Post/Views.swift` | List, reader, command bar and the menu bar posthorn |
+| `Sources/Post/Views.swift` | List, reader, footer keys and the menu bar posthorn |
 | `Sources/Post/Theme.swift` | Colors, type and keys |
-| `assets/fonts/` | IBM Plex Sans and its license |
 | `assets/icon.svg` | App icon source. `icon.png` is its 1024 px render, made with the hardware-ui `render_icon.swift` |
 | `install.sh` | Builds, signs and installs the .app |
 
@@ -152,7 +151,7 @@ cd post
 
 The posthorn is the logo of the former Deutsche Bundespost, from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Posthorn_Logo_Dt_Bundespost.svg). As an official work of a German public body it is in the public domain under § 5 of the German copyright act. Its yellow is RAL 1032, the Bundespost color. Post is not affiliated with Deutsche Post or any postal service.
 
-Post's typeface is [IBM Plex Sans](https://github.com/IBM/plex), © IBM Corp., bundled under the SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).
+Post is set in Akkurat by Lineto where it's installed, and in the system font everywhere else. Akkurat is a paid font, so this repo doesn't include it.
 
 ## License
 
