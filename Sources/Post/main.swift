@@ -278,7 +278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 /// Shows the window while a round, a reply or a sign-in needs it, and hides it otherwise.
 @MainActor
 final class Keeper {
-    static let big = NSSize(width: 560, height: 540)
+    static let big = NSSize(width: 640, height: 540)
     /// Wide enough for the reader's six key hints on one line.
     static let bigMin = NSSize(width: 540, height: 320)
 
