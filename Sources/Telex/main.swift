@@ -120,9 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             switch (e.code, e.chars.lowercased(), cmd) {
             case (53, _, _): d.discard(r)
             case (36, _, true), (76, _, true): d.send(r)
-            case (_, "b", true): r.format(.bold)
-            case (_, "i", true): r.format(.italic)
-            case (_, "k", true): r.format(.link)
+            case (_, "b", true) where mark(.bold), (_, "i", true) where mark(.italic), (_, "k", true) where mark(.link): break
             case (_, "a", true) where e.flags.contains(.shift): d.pickFiles(for: r)
             default: return listKey(e)
             }
@@ -163,6 +161,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case (_, "i"): d.toggleImages()
         default: return false
         }
+        return true
+    }
+
+    /// ⌘B, ⌘I and ⌘K in the mail body, as one change ⌘Z takes back. Elsewhere they do nothing.
+    private func mark(_ m: Mark) -> Bool {
+        guard let tv = NSApp.keyWindow?.firstResponder as? NSTextView, !tv.isFieldEditor else { return false }
+        let r = tv.selectedRange()
+        let out = m.apply(tv.string, r.location, NSMaxRange(r))
+        let new = (out.text as NSString).substring(with: NSRange(location: r.location, length: r.length + (out.text as NSString).length - (tv.string as NSString).length))
+        guard tv.shouldChangeText(in: r, replacementString: new) else { return false }
+        tv.replaceCharacters(in: r, with: new)
+        tv.didChangeText()
+        tv.setSelectedRange(NSRange(location: out.lo, length: out.hi - out.lo))
         return true
     }
 

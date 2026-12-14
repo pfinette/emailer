@@ -84,6 +84,8 @@ final class Desk: ObservableObject {
             email = "me@example.org"
             mine = [email]
             phase = .ready
+            // =loading stays on the first read.
+            if ProcessInfo.processInfo.environment["TELEX_DEMO"] == "loading" { return }
             rows = Self.demoRows(Date())
             lists[.bulk] = [rows[4]]
             lists[.newsletter] = [rows[2]]
@@ -614,7 +616,7 @@ final class Desk: ObservableObject {
         case "bulk": go(.bulk)
         case "empty": go(.spamish)
         case "compose": newMail(); compose?.to = "Lena Hoffmann <lena.hoffmann@esade.edu>"; compose?.subject = "Slides for Thursday"
-            compose?.body = "Hi Lena,\n\nThe slides are attached. Two things:\n\n1. The room needs a second screen\n2. Lunch for 42\n  - vegetarian options\n\nPascal"
+            compose?.body = "Hi Lena,\n\nThe slides are attached. **Two things** for *Thursday*:\n\n1. The room needs a second screen\n2. Lunch for 42\n  - vegetarian options\n\nPascal"
             compose?.files = [Attachment(name: "outlearn-esade.key", type: "application/octet-stream", data: Data(count: 1_200_000))]
         default: break
         }

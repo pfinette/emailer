@@ -59,13 +59,15 @@ struct Headline: View {
     var side = ""
     /// Subjects run long, so they are smaller than Post's own headlines.
     var size: CGFloat = 26
+    /// A subject can be copied. A headline that opens a menu can't, or the words would take the click.
+    var selectable = true
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 16) {
-            Text(text).font(Theme.sans(size)).tracking(size * -0.017).lineSpacing(Theme.leading - 4).lineLimit(3)
+            let t = Text(text).font(Theme.sans(size)).tracking(size * -0.017).lineSpacing(Theme.leading - 4).lineLimit(3)
                 .foregroundStyle(Theme.ink)
-                .textSelection(.enabled)
                 .accessibilityAddTraits(.isHeader)
+            if selectable { t.textSelection(.enabled) } else { t }
             Spacer(minLength: 0)
             Text(side).font(Theme.sans(13)).foregroundStyle(Theme.soft).fixedSize()
         }
@@ -176,36 +178,46 @@ struct Swipe: Shape {
     /// Only the pools at the two ends. Filled over the stroke, they darken it where the pen landed and lifted.
     var pools = false
 
-    /// Broader and steadier than Dodo's: one confident pass, a slight tilt, edges that barely waver.
+    /// Broader and steadier than Dodo's: one confident pass, a slight tilt, edges that barely waver,
+    /// and chisel tips cut on a slant, as a highlighter's felt is.
     func path(in rect: CGRect) -> Path {
         var r = Wobble(seed)
         let a = rect.minX - 8 - r.in(0, 2), b = rect.maxX + 7 + r.in(0, 2)
-        let mid = rect.midY + 1, half: CGFloat = 12.5
+        let mid = rect.midY + 1, half: CGFloat = 12.5, slant: CGFloat = 5
         let rise = r.in(-0.8, 0.8)
         let steps = max(2, Int((b - a) / 40))
         func y(_ i: Int, _ edge: CGFloat) -> CGFloat {
             mid + edge + rise * (CGFloat(i) / CGFloat(steps) - 0.5) + r.in(-0.35, 0.35)
         }
-        var pts: [CGPoint] = []
-        for i in 0...steps { pts.append(CGPoint(x: a + (b - a) * CGFloat(i) / CGFloat(steps) + (i == 0 ? r.in(2, 4) : 0), y: y(i, -half))) }
-        pts.append(CGPoint(x: b + r.in(1, 2), y: mid + rise / 2 + r.in(-1, 1)))
-        for i in stride(from: steps, through: 0, by: -1) {
-            pts.append(CGPoint(x: a + (b - a) * CGFloat(i) / CGFloat(steps) - (i == steps ? r.in(2, 5) : 0), y: y(i, half)))
-        }
+        func x(_ i: Int, _ lo: CGFloat, _ hi: CGFloat) -> CGFloat { lo + (hi - lo) * CGFloat(i) / CGFloat(steps) }
+        // Top edge left to right, bottom edge right to left. Each tip is a straight cut.
+        let top = (0...steps).map { CGPoint(x: x($0, a + slant, b), y: y($0, -half)) }
+        let bottom = (0...steps).reversed().map { CGPoint(x: x($0, a, b - slant), y: y($0, half)) }
 
-        // A closed outline through the midpoints, each point pulling the curve.
         var p = Path()
         func m(_ u: CGPoint, _ v: CGPoint) -> CGPoint { CGPoint(x: (u.x + v.x) / 2, y: (u.y + v.y) / 2) }
+        func edge(_ pts: [CGPoint]) {
+            for i in 1..<pts.count - 1 { p.addQuadCurve(to: m(pts[i], pts[i + 1]), control: pts[i]) }
+            p.addLine(to: pts[pts.count - 1])
+        }
         if !pools {
-            p.move(to: m(pts[pts.count - 1], pts[0]))
-            for i in pts.indices { p.addQuadCurve(to: m(pts[i], pts[(i + 1) % pts.count]), control: pts[i]) }
+            p.move(to: top[0])
+            edge(top)
+            p.addLine(to: bottom[0])
+            edge(bottom)
             p.closeSubpath()
             return p
         }
-        // Soft, rounded pools inside each tip, shorter than the stroke, so they read as soaked ink, not caps.
-        for (x, w) in [(a + r.in(2, 4), r.in(8, 12)), (b - r.in(10, 14), r.in(6, 9))] {
-            let h = half * 2 - r.in(6, 8)
-            p.addRoundedRect(in: CGRect(x: x, y: mid - h / 2 + r.in(-0.5, 0.5), width: w, height: h), cornerSize: CGSize(width: w / 2, height: h / 3))
+        // Ink pools in each tip, cut on the same slant, so the ends read as soaked, not capped.
+        let inset: CGFloat = 1.5
+        for (lo, w) in [(a, r.in(8, 12)), (b - slant - r.in(7, 10), r.in(7, 10))] {
+            let t = mid - half + inset, u = mid + half - inset
+            let k = slant * inset / (2 * half)
+            p.move(to: CGPoint(x: lo + slant - k, y: t))
+            p.addLine(to: CGPoint(x: lo + slant - k + w, y: t))
+            p.addLine(to: CGPoint(x: lo + k + w, y: u))
+            p.addLine(to: CGPoint(x: lo + k, y: u))
+            p.closeSubpath()
         }
         return p
     }

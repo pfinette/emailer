@@ -48,7 +48,7 @@ private struct Screen: View {
     var body: some View {
         switch d.phase {
         case .starting:
-            Color.clear
+            Loading(what: "the inbox")
         case .needClient:
             Message(head: "Add a client file", sentence: "Save your Google OAuth client as ~/.config/telex/client.json, then reopen Telex.")
         case .needSignIn:
@@ -61,16 +61,18 @@ private struct Screen: View {
             Message(head: "Finish in your browser", sentence: "Telex waits five minutes for Google's consent screen.")
         case .ready where d.mode != .list && d.current != nil:
             ThreadView(d: d)
+        case .ready where !d.loaded && d.box == .inbox:
+            Loading(what: "the inbox")
         case .ready:
             VStack(spacing: 0) {
                 ViewMenu(d: d)
                 if !d.rows.isEmpty {
                     Rows(d: d)
-                } else if d.loaded {
-                    Text(empty).font(Theme.sans(15)).foregroundStyle(Theme.soft).offset(y: Theme.drop(15))
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Theme.margin).padding(.top, 18)
+                } else if !d.loaded {
                     Spacer(minLength: 0)
                 } else {
+                    Text(empty).font(Theme.sans(15)).foregroundStyle(Theme.soft).offset(y: Theme.drop(15))
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Theme.margin).padding(.top, 18)
                     Spacer(minLength: 0)
                 }
             }
@@ -103,6 +105,29 @@ extension Screen {
     }
 }
 
+/// Until the first read arrives: the name on a stroke of the highlighter, and what is being read.
+private struct Loading: View {
+    let what: String
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Text("Telex").font(Theme.sans(48)).tracking(-1).foregroundStyle(Theme.ink)
+                .padding(.horizontal, 10)
+                .background {
+                    ZStack {
+                        Swipe(seed: "telex").fill(Theme.marker)
+                        Swipe(seed: "telex", pools: true).fill(Theme.marker.opacity(0.6))
+                    }
+                    .offset(y: 6)
+                }
+            Text("Reading \(what)").font(Theme.sans(13)).foregroundStyle(Theme.soft)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.bottom, 60)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// The headline names the view and opens the others. The quiet group sits apart, without counts,
 /// and a gated view says when it was last delivered.
 private struct ViewMenu: View {
@@ -115,12 +140,14 @@ private struct ViewMenu: View {
                 if b == .inbox { Divider() }
             }
         } label: {
-            Headline(text: d.box.title, side: d.box.gated ? "Delivered \(when(d.delivered))" : "")
+            Headline(text: d.box.title, side: d.box.gated ? "Delivered \(when(d.delivered))" : "", selectable: false)
                 .contentShape(Rectangle())
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
+        .focusEffectDisabled()
+        .focusable(false)
         .accessibilityLabel("\(d.box.title), choose another view")
     }
 }
@@ -339,7 +366,7 @@ private struct Footer: View {
                 }
             }
             Spacer(minLength: 0)
-            if d.phase == .ready {
+            if d.phase == .ready, d.loaded {
                 if d.mode == .read {
                     Hint(key: "R", label: "Reply") { d.startReply(all: false) }
                     Hint(key: "A", label: "Reply all") { d.startReply(all: true) }

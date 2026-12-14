@@ -127,9 +127,11 @@ final class TelexTests: XCTestCase {
         var l = letter("a", "Ting <t@x.com>", at: 1)
         l.text = "Weekly report"
         l.html = "<TABLE><tr><td>Report</td></tr></TABLE>"
+        l.bulk = true
         let c = Conversation(id: "t", history: "1", letters: [l])
         XCTAssertTrue(Page.html(c, me: []).contains("<iframe"))
         l.html = "<div dir=ltr>Hi</div>"
+        l.bulk = false
         XCTAssertFalse(Page.html(Conversation(id: "t", history: "1", letters: [l]), me: []).contains("<iframe"))
         l.text = " \n"
         XCTAssertTrue(Page.html(Conversation(id: "t", history: "1", letters: [l]), me: []).contains("<iframe"))
@@ -238,5 +240,19 @@ final class TelexTests: XCTestCase {
         XCTAssertEqual(Delivery.cutoff(at(13, 16, 30), now: at(14, 2, 0), cal), at(13, 16, 30))
         XCTAssertEqual(Delivery.next(at(14, 16, 1), cal), at(15, 5, 30))
         XCTAssertEqual(Delivery.cutoff(nil, now: at(14, 9, 0), cal), at(14, 9, 0))
+    }
+
+    func testPeopleReadAsTextAndListsAsHTML() {
+        var l = letter("1", "Mafe <m@rdcl.is>", at: 1)
+        l.text = "Hi Vincent,\n\nAnswers below.\n\nThank you,\nMafe"
+        l.html = "<div>Hi Vincent,<br><br>Answers below.<br><br>Thank you,<table><tr><td><b>radical</b> Mafe</td></tr></table></div>"
+        let c = { Page.html(Conversation(id: "t", history: "1", letters: [l]), me: []) }
+        XCTAssertTrue(c().contains("<div class=text>"))
+        l.bulk = true
+        XCTAssertTrue(c().contains("<iframe"))
+        l.bulk = false
+        l.text = "View in browser"
+        l.html = "<style>td{color:red}</style><table><tr><td>Your claim for March was processed and paid in full today</td></tr></table>"
+        XCTAssertTrue(c().contains("<iframe"))
     }
 }

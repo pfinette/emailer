@@ -13,6 +13,8 @@ struct Letter: Sendable, Equatable {
     var subject = ""
     var messageID = ""
     var references = ""
+    /// Sent to a list, as newsletters and notices are. Their HTML is the mail; their text part is an afterthought.
+    var bulk = false
     var at = Date(timeIntervalSince1970: 0)
     var text: String?
     var html: String?
@@ -120,6 +122,7 @@ extension Letter {
         subject = header(h, "Subject")
         messageID = header(h, "Message-ID")
         references = header(h, "References")
+        bulk = !header(h, "List-Unsubscribe").isEmpty
         labels = Set(m.labelIds ?? [])
         // Gmail sends the snippet HTML-escaped.
         snippet = [("&#39;", "'"), ("&quot;", "\""), ("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&")]

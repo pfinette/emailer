@@ -78,16 +78,6 @@ final class Draft: ObservableObject {
         from = o.from
         signOff = o.signOff
     }
-
-    /// ⌘B, ⌘I or ⌘K around the selection, or at the caret.
-    func format(_ m: Mark) {
-        let all = body.startIndex..<body.endIndex
-        var r = body.endIndex..<body.endIndex
-        if case .selection(let s)? = selection?.indices { r = s.clamped(to: all) }
-        let out = m.apply(body, body.distance(from: body.startIndex, to: r.lowerBound), body.distance(from: body.startIndex, to: r.upperBound))
-        body = out.text
-        selection = TextSelection(range: body.index(body.startIndex, offsetBy: out.lo)..<body.index(body.startIndex, offsetBy: out.hi))
-    }
 }
 
 struct Composer: View {
@@ -139,7 +129,8 @@ struct Composer: View {
                         .scrollContentBackground(.hidden)
                         .focused($focus, equals: .body)
                         .onChange(of: d.selection) { DispatchQueue.main.async(execute: followCaret) }
-                        .onChange(of: focus) { if focus == .body { DispatchQueue.main.async(execute: refuseFileDrops) } }
+                        .onAppear { DispatchQueue.main.async(execute: prepareBodies) }
+                        .onChange(of: focus) { if focus == .body { DispatchQueue.main.async(execute: prepareBodies) } }
                         .frame(minHeight: 24)
                         .padding(.leading, -5)
                     if !d.signOff.isEmpty {
@@ -203,11 +194,58 @@ private struct Files: View {
     private func size(_ n: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file) }
 }
 
-/// The body's text view takes text drags only, so a file dropped on it attaches instead of pasting its path.
-@MainActor private func refuseFileDrops() {
-    guard let tv = NSApp.keyWindow?.firstResponder as? NSTextView, !tv.isFieldEditor else { return }
-    tv.unregisterDraggedTypes()
-    tv.registerForDraggedTypes([.string])
+/// Readies every mail body on screen. A body takes text drags only, so a dropped file attaches instead of
+/// pasting its path, and it styles bold and italic as you type. Mail bodies are Telex's only editable text views.
+@MainActor private func prepareBodies() {
+    func walk(_ v: NSView) {
+        if let tv = v as? NSTextView, tv.isEditable, !tv.isFieldEditor {
+            tv.unregisterDraggedTypes()
+            tv.registerForDraggedTypes([.string])
+            Styler.attach(tv)
+        }
+        v.subviews.forEach(walk)
+    }
+    for w in NSApp.windows { w.contentView.map(walk) }
+}
+
+/// Bold and italic show as you type, with their marks left in place. Akkurat has no italic, so italic slants.
+final class Styler: NSObject, NSTextStorageDelegate {
+    private static let bold = try! NSRegularExpression(pattern: #"\*\*[^*\n]+?\*\*"#)
+    private static let italic = try! NSRegularExpression(pattern: #"(?<![*\w])\*[^*\s][^*\n]*?\*(?![*\w])"#)
+    nonisolated(unsafe) private static var key = 0
+    private let regular: NSFont
+    private let heavy: NSFont
+    private let slanted: NSFont
+
+    private init(_ font: NSFont) {
+        regular = font
+        heavy = NSFont(name: "Akkurat-Bold", size: font.pointSize) ?? NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
+        // Text views ignore .obliqueness under TextKit 2, so the slant lives in the font itself.
+        var skew = AffineTransform(scaleByX: font.pointSize, byY: font.pointSize)
+        skew.m21 = font.pointSize * 0.2
+        slanted = NSFont(descriptor: font.fontDescriptor, textTransform: skew) ?? font
+    }
+
+    /// Once per text view. The styler lives as long as the view, since a text storage holds its delegate weakly.
+    @MainActor static func attach(_ tv: NSTextView) {
+        guard let s = tv.textStorage, objc_getAssociatedObject(tv, &key) == nil else { return }
+        let st = Styler(s.length > 0 ? s.attribute(.font, at: 0, effectiveRange: nil) as? NSFont ?? tv.font! : tv.font ?? .systemFont(ofSize: 15))
+        objc_setAssociatedObject(tv, &key, st, .OBJC_ASSOCIATION_RETAIN)
+        s.delegate = st
+        st.style(s)
+    }
+
+    func textStorage(_ s: NSTextStorage, didProcessEditing mask: NSTextStorageEditActions, range: NSRange, changeInLength delta: Int) {
+        if mask.contains(.editedCharacters) { style(s) }
+    }
+
+    /// The whole text each time. A mail body is short, so this stays well under a millisecond.
+    private func style(_ s: NSTextStorage) {
+        let all = NSRange(location: 0, length: s.length)
+        s.addAttribute(.font, value: regular, range: all)
+        for m in Self.italic.matches(in: s.string, range: all) { s.addAttribute(.font, value: slanted, range: m.range) }
+        for m in Self.bold.matches(in: s.string, range: all) { s.addAttribute(.font, value: heavy, range: m.range) }
+    }
 }
 
 /// A draft's keys, in the window's footer where the reader's keys sit.
@@ -241,13 +279,13 @@ private struct Line<Field: View>: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Text(label).font(Theme.sans(13)).foregroundStyle(Theme.soft).offset(y: Theme.drop(13)).frame(width: 64, alignment: .leading)
+            // No drop here: a text field's cursor moves with an offset and would sit low in the box.
+            Text(label).font(Theme.sans(13)).foregroundStyle(Theme.soft).frame(width: 64, alignment: .leading)
             field
                 .textFieldStyle(.plain)
                 .font(Theme.sans(15))
                 .foregroundStyle(Theme.ink)
                 .tint(Theme.ink)
-                .offset(y: Theme.drop(15))
                 .padding(.horizontal, 12)
                 .frame(height: 30)
                 .background {

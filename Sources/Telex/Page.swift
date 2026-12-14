@@ -21,14 +21,22 @@ enum Page {
         return "<!doctype html><meta charset=utf-8><style>\(css)</style>" + mails.joined()
     }
 
-    /// Plain text reads best for mail people write. Designed mail, laid out in tables, or mail with no text part
-    /// shows its HTML.
+    /// Plain text reads best for mail people write, signature tables and all. Mail sent to a list shows its
+    /// HTML, and so does mail whose text part is a stub of what the HTML says.
     private static func body(_ l: Letter) -> String {
-        let designed = l.html?.range(of: "<table", options: .caseInsensitive) != nil
-        if let t = l.text, !designed, !t.allSatisfy(\.isWhitespace) { return "<div class=text>\(text(t))</div>" }
+        if let t = l.text, !l.bulk, !stub(t, of: l.html) { return "<div class=text>\(text(t))</div>" }
         // No allow-scripts: the frame runs nothing. Same origin lets Telex write the mail in and size the frame.
         if let h = l.html, !blank(h) { return "<iframe sandbox=\"allow-same-origin allow-popups allow-popups-to-escape-sandbox\" data-mail=\"\(e(h))\"></iframe>" }
         return "<div class=\"text none\">\(l.attachments.isEmpty ? "No text." : "No text, only the files above.")</div>"
+    }
+
+    /// A text part with less than half the words of its HTML, such as "View this mail in your browser".
+    static func stub(_ t: String, of h: String?) -> Bool {
+        let words = { (s: String) in s.split(whereSeparator: \.isWhitespace).count }
+        guard let h else { return words(t) == 0 }
+        let seen = Outgoing.bodyOf(h)
+            .replacingOccurrences(of: "<(style|script)[^>]*>[\\s\\S]*?</\\1>|<[^>]*>|&[a-z#0-9]+;", with: " ", options: [.regularExpression, .caseInsensitive])
+        return words(t) * 2 < words(seen)
     }
 
     /// HTML that shows nothing: no words and no pictures, as a mail sent with only a file often is.

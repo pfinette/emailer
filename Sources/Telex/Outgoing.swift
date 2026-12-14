@@ -199,16 +199,17 @@ enum Mark {
 
     /// Wraps the characters lo..<hi. Bold and italic keep the same text selected, or put an empty
     /// selection between the marks. A link leaves the caret between its parentheses, ready for the URL.
+    /// Offsets count UTF-16 units, as NSTextView's ranges do.
     func apply(_ s: String, _ lo: Int, _ hi: Int) -> (text: String, lo: Int, hi: Int) {
         let (open, close) = marks
-        let a = s.index(s.startIndex, offsetBy: lo)
-        let b = s.index(s.startIndex, offsetBy: hi)
-        let text = String(s[..<a]) + open + String(s[a..<b]) + close + String(s[b...])
+        let ns = s as NSString, r = NSRange(location: lo, length: hi - lo)
+        let text = ns.replacingCharacters(in: r, with: open + ns.substring(with: r) + close)
+        let o = (open as NSString).length
         if self == .link {
-            let caret = hi + open.count + 2
+            let caret = hi + o + 2
             return (text, caret, caret)
         }
-        return (text, lo + open.count, hi + open.count)
+        return (text, lo + o, hi + o)
     }
 }
 
