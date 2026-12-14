@@ -315,11 +315,11 @@ private struct ThreadView: View {
                     GeometryReader { g in
                         VStack(spacing: 0) {
                             Composer(c: d, d: r, isReply: true, cap: g.size.height * 0.75, sheet: true).padding(.top, 6)
-                            MailWeb(html: Page.html(c, me: d.mine, flip: d.flipped == c.id), remote: d.images == c.id, expand: d.expand, focus: false).padding(.top, 14)
+                            MailWeb(html: Page.html(c, me: d.mine, flip: d.flipped == c.id, pick: d.pickedHere), remote: d.images == c.id, expand: d.expand, focus: false).padding(.top, 14)
                         }
                     }
                 } else {
-                    MailWeb(html: Page.html(c, me: d.mine, flip: d.flipped == c.id), remote: d.images == c.id, expand: d.expand, focus: true).padding(.top, 10)
+                    MailWeb(html: Page.html(c, me: d.mine, flip: d.flipped == c.id, pick: d.pickedHere), remote: d.images == c.id, expand: d.expand, focus: true).padding(.top, 10)
                 }
             }
         }
@@ -431,6 +431,7 @@ private struct Footer: View {
                     ViewThatFits {
                         HStack(spacing: 16) {
                             if !d.archives || d.search != nil { Hint(key: "M", label: "Inbox") { d.act(.inbox) }.help("Move to the inbox") }
+                            if c.letters.count > 1 { Hint(key: "N P", label: "Pick mail") { d.pick(1) }.help("N and P pick a mail in the thread to reply to or forward") }
                             Hint(key: "⇧U", label: "Unread") { d.act(.unread) }
                             if c.letters.contains(where: { $0.html != nil }) {
                                 Hint(key: "I", label: d.images == c.id ? "No images" : "Images") { d.toggleImages() }

@@ -53,6 +53,15 @@ final class Desk: ObservableObject {
     @Published private(set) var images: String?
     /// The thread H shows the other way round: text where Telex picked HTML, or HTML where it picked text.
     @Published private(set) var flipped: String?
+    /// The mail in the open thread that N and P landed on, and that R, A and F answer. Nil means the newest.
+    @Published private(set) var picked: (thread: String, letter: String)?
+    /// The mail R, A and F answer.
+    private var target: Letter? {
+        guard let c = current else { return nil }
+        return c.letters.first { $0.id == picked?.letter && c.id == picked?.thread } ?? c.letters.last
+    }
+    /// What the open page marks, for this thread only.
+    var pickedHere: String? { picked?.thread == current?.id ? picked?.letter : nil }
     private var gmail: Gmail?
     private var undos: [(act: Act, label: String, items: [(c: Conversation, at: Int)])] = []
     /// The other views' rows, kept while you're elsewhere, and every thread read so far, so an unchanged one is never read twice.
@@ -253,6 +262,10 @@ final class Desk: ObservableObject {
             if t.letters.contains(where: { $0.html != nil && $0.text != nil }) {
                 add(flipped == t.id ? "Show as Telex chose" : "Show the other version, text or HTML", "H") { $0.toggleView() }
             }
+            if t.letters.count > 1 {
+                add("Next mail down the thread", "N") { $0.pick(1) }
+                add("Previous mail up the thread", "P") { $0.pick(-1) }
+            }
             add("Expand every mail", ";") { $0.expandAll() }
         }
         add("Compose", "C") { $0.newMail() }
@@ -386,6 +399,14 @@ final class Desk: ObservableObject {
     func toggleView() {
         guard mode != .list, let c = current else { return }
         flipped = flipped == c.id ? nil : c.id
+    }
+
+    /// N moves down the page to the next older mail, P back up toward the newest.
+    func pick(_ step: Int) {
+        guard mode == .read, let c = current, c.letters.count > 1, let t = target,
+              let i = c.letters.firstIndex(where: { $0.id == t.id }) else { return }
+        let j = min(max(i - step, 0), c.letters.count - 1)
+        picked = (c.id, c.letters[j].id)
     }
 
     func expandAll() {
@@ -522,7 +543,7 @@ final class Desk: ObservableObject {
 
     /// R answers the newest mail's sender, A everyone on it. The newest mail is the one quoted.
     func startReply(all: Bool) {
-        guard let c = current, let l = c.letters.last, mode != .reply else { return }
+        guard let c = current, let l = target, mode != .reply else { return }
         guard !email.isEmpty else { return flash("Still connecting to Gmail") }
         // A reply to my own mail, from any of my addresses, goes to the people it went to.
         var skip = notMine()
@@ -544,9 +565,9 @@ final class Desk: ObservableObject {
         markRead()
     }
 
-    /// F forwards the newest mail with its files. To starts empty.
+    /// F forwards the newest mail, or the one N and P picked, with its files. To starts empty.
     func startForward() {
-        guard let c = current, let l = c.letters.last, mode != .reply else { return }
+        guard let c = current, let l = target, mode != .reply else { return }
         guard !email.isEmpty else { return flash("Still connecting to Gmail") }
         book.load(ask: true)
         let d = Draft()
@@ -767,6 +788,7 @@ final class Desk: ObservableObject {
         case "reply": open(); startReply(all: true); reply?.body = "Perfect, see you on **Thursday**.\n\n- Marc, please send me the list too."
         case "forward": open(); startForward()
         case "peek": open(); peek()
+        case "pick": open(); pick(1)
         case "palette": open(); openPalette(); palette = "r"
         case "search": find("esade")
         case "bulk": go(.bulk)

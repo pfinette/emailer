@@ -6,11 +6,12 @@ import Foundation
 
 enum Page {
     /// `me` holds my addresses, lowercased.
-    static func html(_ c: Conversation, me: Set<String>, flip: Bool = false) -> String {
+    /// `pick` marks the mail N and P landed on, opens it and scrolls to it. R, A and F answer that one.
+    static func html(_ c: Conversation, me: Set<String>, flip: Bool = false, pick: String? = nil) -> String {
         let newest = c.letters.last?.id
         let mails = c.letters.reversed().map { l in
-            let open = l.id == newest || l.labels.contains("UNREAD")
-            return "<details class=m\(open ? " open" : "")><summary><span class=from>\(e(l.mine(me) ? "me" : senderName(l.from)))</span>"
+            let open = l.id == newest || l.id == pick || l.labels.contains("UNREAD")
+            return "<details class=\"m\(l.id == pick ? " pick" : "")\"\(open ? " open" : "")><summary><span class=from>\(e(l.mine(me) ? "me" : senderName(l.from)))</span>"
                 + "<span class=snip>\(e(l.snippet))</span><span class=when>\(e(when(l.at)))</span></summary>"
                 + "<div class=meta>\(e(recipients(l, me)))</div>"
                 + (l.attachments.isEmpty ? "" : "<div class=meta>Attachments: " + l.attachments.indices.map { i in
@@ -128,16 +129,19 @@ enum Page {
       new ResizeObserver(fit).observe(d.documentElement)
       fit()
     }
+    document.querySelector('details.pick')?.scrollIntoView({block: 'start'})
     """
 
     static let expandAll = "document.querySelectorAll('details.m').forEach(d => d.open = true)"
 
     private static let css = """
-    :root{color-scheme:light dark;--ink:#222220;--soft:#62625E;--body:#F3F3F1}
-    @media (prefers-color-scheme:dark){:root{--ink:#DEDDD7;--soft:#A6A59E;--body:#2E2E2C}}
+    :root{color-scheme:light dark;--ink:#222220;--soft:#62625E;--body:#F3F3F1;--rule:#D9D8D3;--mark:rgba(242,194,0,.42)}
+    @media (prefers-color-scheme:dark){:root{--ink:#DEDDD7;--soft:#A6A59E;--body:#2E2E2C;--rule:#4A4A47;--mark:rgba(255,204,0,.5)}}
     html{background:var(--body);scrollbar-width:none}
     body{margin:0;padding:6px 36px 48px;font:15px/24px "Akkurat",-apple-system,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
-    details.m{margin:0 0 22px}
+    details.m{margin:0 0 20px}
+    details.m+details.m{border-top:1px solid var(--rule);padding-top:20px}
+    details.pick>summary .from{background:var(--mark);border-radius:2px;margin:0 -5px;padding:0 5px}
     summary{list-style:none;cursor:default}
     summary::-webkit-details-marker{display:none}
     details.m>summary{display:flex;gap:12px;align-items:baseline}

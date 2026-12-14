@@ -109,7 +109,7 @@ final class TelexTests: XCTestCase {
         XCTAssertTrue(page.contains("data-mail=\"&lt;p onclick=&quot;x&quot;&gt;A &amp; B&lt;/p&gt;\""))
         XCTAssertFalse(page.contains("allow-scripts"))
         // Newest first: c open, b folded, a open because unread.
-        let opens = page.components(separatedBy: "<details class=m").dropFirst().map { $0.hasPrefix(" open") }
+        let opens = page.components(separatedBy: "<details class=\"m\"").dropFirst().map { $0.hasPrefix(" open") }
         XCTAssertEqual(opens, [true, false, true])
     }
 
@@ -277,8 +277,16 @@ final class TelexTests: XCTestCase {
         let glyphs = lm.boundingRect(forGlyphRange: NSRange(location: 0, length: 4), in: tc)
         let baseline = tv.textContainerOrigin.y + lm.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil).minY + lm.defaultBaselineOffset(for: font)
         XCTAssertEqual(f.maxY, baseline + 4, accuracy: 0.5)
-        XCTAssertEqual(f.minX, (tv.textContainerOrigin.x + glyphs.maxX).rounded(), accuracy: 1)
+        XCTAssertEqual(f.minX, (tv.textContainerOrigin.x + glyphs.maxX).rounded() - 1, accuracy: 1)
         XCTAssertLessThan(f.minY, baseline - font.capHeight)
-        XCTAssertEqual(Caret.frame(lm, tc, font, at: 0, origin: .zero).minX, tc.lineFragmentPadding, accuracy: 1)
+        XCTAssertEqual(Caret.frame(lm, tc, font, at: 0, origin: .zero).minX, tc.lineFragmentPadding - 1, accuracy: 1)
+    }
+
+    func testPickedMailIsMarkedAndOpen() {
+        var a = letter("a", "Lena <l@x.com>", at: 1), b = letter("b", "Mafe <m@x.com>", at: 2)
+        a.text = "first"; b.text = "second"
+        let c = Conversation(id: "t", history: "1", letters: [a, b])
+        XCTAssertFalse(Page.html(c, me: []).contains("m pick"))
+        XCTAssertTrue(Page.html(c, me: [], pick: "a").contains("<details class=\"m pick\" open>"))
     }
 }

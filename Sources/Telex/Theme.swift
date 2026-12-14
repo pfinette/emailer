@@ -9,6 +9,8 @@ enum Theme {
     static let body = Color(nsColor: bodyNS)
     static let ink = dyn(0x222220, 0xDEDDD7)
     static let inkNS = dynNS(0x222220, 0xDEDDD7)
+    /// The cursor: the highlighter's yellow, deep enough to see on the paper.
+    static let caretNS = dynNS(0xCC9C00, 0xFFCC00)
     static let soft = dyn(0x62625E, 0xA6A59E)
     /// The selected mail.
     static let sel = dyn(0xE7E7E3, 0x393936)

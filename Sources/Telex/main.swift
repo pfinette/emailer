@@ -180,6 +180,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case (49, _) where !list && !d.files.isEmpty: d.peek()
         case (_, "i"): d.toggleImages()
         case (_, "h"): d.toggleView()
+        case (_, "n"): d.pick(1)
+        case (_, "p"): d.pick(-1)
         default: return false
         }
         return true
