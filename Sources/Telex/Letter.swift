@@ -174,7 +174,15 @@ struct Address: Equatable, Sendable {
     /// Empty when the piece held no usable address.
     let email: String
 
-    var display: String { name.isEmpty ? email : "\(name) <\(email)>" }
+    var display: String { shown(name, email) }
+}
+
+/// "Name <email>" as typed into To. A name with a comma, such as "Enriquez, Sheila", is quoted,
+/// or the field would split it into two people with no address.
+func shown(_ name: String, _ email: String) -> String {
+    if name.isEmpty { return email }
+    let clean = name.replacingOccurrences(of: "\"", with: "")
+    return clean.contains(where: { ",;<>@()".contains($0) }) ? "\"\(clean)\" <\(email)>" : "\(clean) <\(email)>"
 }
 
 /// An address header, or what someone typed into To, split on commas outside quotes and angle brackets.

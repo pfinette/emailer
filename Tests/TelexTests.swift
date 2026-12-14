@@ -289,4 +289,11 @@ final class TelexTests: XCTestCase {
         XCTAssertFalse(Page.html(c, me: []).contains("m pick"))
         XCTAssertTrue(Page.html(c, me: [], pick: "a").contains("<details class=\"m pick\" open>"))
     }
+
+    func testNamesWithCommasSurviveTheToField() {
+        let a = Address(name: "Enriquez, Sheila", email: "sheila@cocpa.org")
+        XCTAssertEqual(a.display, "\"Enriquez, Sheila\" <sheila@cocpa.org>")
+        let back = addresses([a.display, Address(name: "Alicia Gelinas", email: "ag@x.org").display].joined(separator: ", "))
+        XCTAssertEqual(back, [a, Address(name: "Alicia Gelinas", email: "ag@x.org")])
+    }
 }

@@ -614,7 +614,7 @@ final class Desk: ObservableObject {
         let cc = addresses(d.cc)
         let bcc = addresses(d.bcc)
         guard !to.isEmpty else { d.error = "Add someone to send to"; return }
-        guard (to + cc + bcc).allSatisfy({ !$0.email.isEmpty }) else { d.error = "Check the addresses"; return }
+        if let bad = (to + cc + bcc).first(where: { $0.email.isEmpty }) { d.error = "No address for “\(bad.name)”"; return }
         let copy = d.copy()
         let fresh = d === compose
         if fresh { compose = nil } else { reply = nil; mode = current == nil ? .list : .read }

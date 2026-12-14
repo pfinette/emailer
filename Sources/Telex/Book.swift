@@ -16,7 +16,7 @@ struct Person: Sendable, Equatable {
         words = [fold(name)] + fold("\(name) \(email)").split(whereSeparator: { " .@_-".contains($0) }).map(String.init)
     }
 
-    var display: String { name.isEmpty ? email : "\(name) <\(email)>" }
+    var display: String { shown(name, email) }
 }
 
 @MainActor
