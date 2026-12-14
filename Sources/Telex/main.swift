@@ -96,6 +96,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return false
     }
 
+    /// telex://inbox, from a click on Post's dot: the inbox, read fresh. A reply in progress stays as it is.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        showInbox()
+        if urls.contains(where: { $0.host == "inbox" }) { desk.showInbox() }
+    }
+
     func applicationDidBecomeActive(_ notification: Notification) {
         if !window.isVisible, composer?.isVisible != true { showInbox() }
     }

@@ -278,6 +278,14 @@ final class Desk: ObservableObject {
         return c
     }
 
+    /// The inbox list, from wherever you were, except mid-reply.
+    func showInbox() {
+        guard mode != .reply else { return }
+        if box != .inbox || search != nil { return go(.inbox) }
+        mode = .list
+        refresh()
+    }
+
     /// ⌘R delivers bulk, newsletter and spam-ish now, as a scheduled delivery would.
     func deliverNow() {
         guard mode != .reply else { return }

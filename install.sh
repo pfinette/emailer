@@ -44,6 +44,11 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSContactsUsageDescription</key><string>Telex suggests addresses from Contacts as you write mail.</string>
+  <key>CFBundleURLTypes</key>
+  <array><dict>
+    <key>CFBundleURLName</key><string>local.telex</string>
+    <key>CFBundleURLSchemes</key><array><string>telex</string></array>
+  </dict></array>
 </dict>
 </plist>
 PLIST
@@ -66,6 +71,8 @@ APPS_DIR="${APPS_DIR:-/Applications/Werkzeuge}"
 mkdir -p "$APPS_DIR"
 rm -rf "$APPS_DIR/Telex.app"
 cp -R "$APP" "$APPS_DIR/"
+# Post's dot opens telex://inbox, so Launch Services must know the scheme now, not at the next scan.
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APPS_DIR/Telex.app"
 echo "==> Installed $APPS_DIR/Telex.app"
 [[ $RUNNING == 1 ]] && open "$APPS_DIR/Telex.app"
 true
