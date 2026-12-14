@@ -2,15 +2,15 @@ import AppKit
 import SwiftUI
 
 // hardware-ui quiet form, after Dodo. One typeface, warm greys, and space instead of lines.
-// Broom yellow, Post's, marks Send and nothing else.
+// Dodo's orange marks Send, the selected thread and the cursor, and nothing else.
 
 enum Theme {
     static let bodyNS = dynNS(0xF3F3F1, 0x2E2E2C)
     static let body = Color(nsColor: bodyNS)
     static let ink = dyn(0x222220, 0xDEDDD7)
     static let inkNS = dynNS(0x222220, 0xDEDDD7)
-    /// The cursor: the highlighter's yellow, deep enough to see on the paper.
-    static let caretNS = dynNS(0xCC9C00, 0xFFCC00)
+    /// The cursor, in Dodo's orange for now.
+    static let caretNS = dynNS(0xEC5B13, 0xF4793A)
     static let caret = Color(nsColor: caretNS)
     static let soft = dyn(0x62625E, 0xA6A59E)
     /// The selected mail.
@@ -22,10 +22,10 @@ enum Theme {
     static let edge = dyn(0xDDDDD9, 0x4A4A46)
     /// The reply being written, a step lighter than the thread under it.
     static let sheet = dyn(0xFAFAF8, 0x363633)
-    /// The highlighter ink behind the selected thread, Dodo's swipe in Telex's yellow. Translucent, so overlaps darken.
-    static let marker = Color(nsColor: dynNS(0xF2C200, 0xFFCC00, alpha: 0.42, 0.5))
-    /// RAL 1032 broom yellow and ink on it, the same in both themes.
-    static let signal = Color(nsColor: rgb(0xDDB20F))
+    /// The highlighter ink behind the selected thread, Dodo's swipe and Dodo's marker. Translucent, so overlaps darken.
+    static let marker = Color(nsColor: dynNS(0xF7883A, 0xFF6A14, alpha: 0.3, 0.55))
+    /// Dodo's orange and ink on it, the same in both themes.
+    static let signal = Color(nsColor: rgb(0xEC5B13))
     static let signalInk = Color(nsColor: rgb(0x231F20))
 
     /// Text starts this far in. Selections reach 12 further out.
@@ -131,7 +131,7 @@ struct Key: View {
     }
 }
 
-/// The one yellow button. ⌘↵ reaches it through the app's key handler. It never takes focus, so Space can't send.
+/// The one orange button. ⌘↵ reaches it through the app's key handler. It never takes focus, so Space can't send.
 struct SendKey: View {
     let action: () -> Void
 
