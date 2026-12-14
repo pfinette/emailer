@@ -98,12 +98,15 @@ struct Composer: View {
     let isReply: Bool
     /// The most height the box may take. It takes less when the text is short, so the thread shows under it.
     var cap: CGFloat = .infinity
+    /// A reply sits on its own sheet, a step lighter than the thread under it.
+    var sheet = false
     @FocusState private var focus: Field?
     @State private var textHeight: CGFloat = 80
     @State private var headHeight: CGFloat = 0
 
     var body: some View {
         let people = c.people
+        let inset: CGFloat = sheet ? 20 : Theme.margin
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 if let f = d.from {
@@ -119,7 +122,7 @@ struct Composer: View {
                 }
                 if !d.files.isEmpty { Files(d: d) }
             }
-            .padding(.horizontal, Theme.margin)
+            .padding(.horizontal, inset)
             .padding(.top, 10)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
             .zIndex(1)
@@ -148,29 +151,17 @@ struct Composer: View {
                             .accessibilityLabel("Sign-off, added to every mail")
                     }
                 }
-                .padding(.horizontal, Theme.margin)
+                .padding(.horizontal, inset)
                 .padding(.top, 22)
                 .padding(.bottom, 14)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(QuietScroller())
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
             }
-            .frame(height: cap.isFinite ? max(48, min(textHeight, cap - headHeight - 68)) : nil)
-
-            HStack(spacing: 18) {
-                Hint(key: "esc", label: isReply ? "Discard" : "Close") { c.discard(d) }
-                Hint(key: "⌘⇧A", label: "Attach") { c.pickFiles(for: d) }
-                if let e = d.error {
-                    Text(firstLine(e)).font(Theme.sans(13)).foregroundStyle(Theme.ink).lineLimit(1).offset(y: Theme.drop(13)).help(e)
-                } else {
-                    Text("⌘B bold   ⌘I italic   ⌘K link   - list").font(Theme.sans(12)).foregroundStyle(Theme.soft).lineLimit(1).offset(y: Theme.drop(12))
-                }
-                Spacer(minLength: 12)
-                SendKey { c.send(d) }
-            }
-            .padding(.horizontal, Theme.margin)
-            .frame(height: 68)
+            .frame(height: cap.isFinite ? max(48, min(textHeight, cap - headHeight)) : nil)
         }
+        .background { if sheet { RoundedRectangle(cornerRadius: 8).fill(Theme.sheet) } }
+        .padding(.horizontal, sheet ? Theme.margin - 20 : 0)
         .dropDestination(for: URL.self) { urls, _ in
             c.attach(urls.filter(\.isFileURL), to: d)
             return true
@@ -180,7 +171,7 @@ struct Composer: View {
             focus = start
             // A new window turns key only after it appears and can take the cursor back then, so set it once more.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                guard focus == start, !(NSApp.keyWindow?.firstResponder is NSTextView) else { return }
+                guard focus == nil || focus == start, !(NSApp.keyWindow?.firstResponder is NSTextView) else { return }
                 focus = nil
                 DispatchQueue.main.async { focus = start }
             }
@@ -217,6 +208,29 @@ private struct Files: View {
     guard let tv = NSApp.keyWindow?.firstResponder as? NSTextView, !tv.isFieldEditor else { return }
     tv.unregisterDraggedTypes()
     tv.registerForDraggedTypes([.string])
+}
+
+/// A draft's keys, in the window's footer where the reader's keys sit.
+struct ComposerBar: View {
+    @ObservedObject var c: Desk
+    @ObservedObject var d: Draft
+    let isReply: Bool
+
+    var body: some View {
+        HStack(spacing: 18) {
+            Hint(key: "esc", label: isReply ? "Discard" : "Close") { c.discard(d) }
+            Hint(key: "⌘⇧A", label: "Attach") { c.pickFiles(for: d) }
+            if let e = d.error {
+                Text(firstLine(e)).font(Theme.sans(13)).foregroundStyle(Theme.ink).lineLimit(1).offset(y: Theme.drop(13)).help(e)
+            } else {
+                Text("⌘B bold   ⌘I italic   ⌘K link   - list").font(Theme.sans(12)).foregroundStyle(Theme.soft).lineLimit(1).offset(y: Theme.drop(12))
+            }
+            Spacer(minLength: 12)
+            SendKey { c.send(d) }
+        }
+        .padding(.horizontal, Theme.margin)
+        .frame(height: 68)
+    }
 }
 
 /// A label and the value you type. The field shows its box only while it has the caret.

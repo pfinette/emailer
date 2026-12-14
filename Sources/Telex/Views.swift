@@ -12,7 +12,7 @@ struct RootView: View {
         VStack(spacing: 0) {
             Alerts(d: d).frame(height: 28).padding(.bottom, 10)
             Screen(d: d).frame(maxHeight: .infinity)
-            if d.mode != .reply { Footer(d: d) }
+            if d.mode == .reply, let r = d.reply { ComposerBar(c: d, d: r, isReply: true) } else { Footer(d: d) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.body)
@@ -173,8 +173,8 @@ private struct ThreadView: View {
                     // The reply takes what it needs, up to three quarters of the window. The thread gets the rest.
                     GeometryReader { g in
                         VStack(spacing: 0) {
-                            Composer(c: d, d: r, isReply: true, cap: g.size.height * 0.75)
-                            MailWeb(html: Page.html(c, me: d.mine), remote: d.images == c.id, expand: d.expand, focus: false)
+                            Composer(c: d, d: r, isReply: true, cap: g.size.height * 0.75, sheet: true).padding(.top, 6)
+                            MailWeb(html: Page.html(c, me: d.mine), remote: d.images == c.id, expand: d.expand, focus: false).padding(.top, 14)
                         }
                     }
                 } else {
@@ -324,6 +324,7 @@ struct NewMail: View {
         VStack(spacing: 0) {
             Headline(text: "New mail", size: 22)
             Composer(c: c, d: d, isReply: false)
+            ComposerBar(c: c, d: d, isReply: false)
         }
         .background(Theme.body)
     }

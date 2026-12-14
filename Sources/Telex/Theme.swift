@@ -16,6 +16,8 @@ enum Theme {
     /// The button, the field being typed in and the suggestions.
     static let key = dyn(0xFFFFFF, 0x3E3E3B)
     static let edge = dyn(0xDDDDD9, 0x4A4A46)
+    /// The reply being written, a step lighter than the thread under it.
+    static let sheet = dyn(0xFAFAF8, 0x363633)
     /// The highlighter ink behind the selected thread, Dodo's swipe in Telex's yellow. Translucent, so overlaps darken.
     static let marker = Color(nsColor: dynNS(0xF2C200, 0xFFCC00, alpha: 0.42, 0.5))
     /// RAL 1032 broom yellow and ink on it, the same in both themes.
