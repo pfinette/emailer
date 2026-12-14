@@ -100,13 +100,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     /// telex://inbox, from a click on Post's dot: the inbox, read fresh. A reply in progress stays as it is.
+    /// On a cold start the link arrives before the window exists, and launch opens the inbox anyway.
     func application(_ application: NSApplication, open urls: [URL]) {
+        guard window != nil else { return }
         showInbox()
         if urls.contains(where: { $0.host == "inbox" }) { desk.showInbox() }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        if !window.isVisible, composer?.isVisible != true { showInbox() }
+        if window?.isVisible == false, composer?.isVisible != true { showInbox() }
     }
 
     @objc private func palette() { showInbox(); desk.openPalette() }
@@ -114,7 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc private func signInMail() { showInbox(); desk.signInMail() }
 
     @objc private func showInbox() {
-        window.makeKeyAndOrderFront(nil)
+        window?.makeKeyAndOrderFront(nil)
     }
 
     /// Every key, in a window of its own so it can stay open beside the inbox.
