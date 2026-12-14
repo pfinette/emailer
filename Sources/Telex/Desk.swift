@@ -28,6 +28,10 @@ final class Desk: ObservableObject {
     let demo = ProcessInfo.processInfo.environment["TELEX_DEMO"] != nil
     let book: Book
     private(set) var email = ""
+    /// The account and its send-as addresses, lowercased: "me" in the list, "you" in a thread, never in reply all.
+    @Published private(set) var mine: Set<String> = []
+    /// The thread whose remote images are showing, after I.
+    @Published private(set) var images: String?
     private var gmail: Gmail?
     private var undos: [(act: Act, c: Conversation, at: Int)] = []
     /// Calls to Gmail not yet answered, and a count of every one started. A refresh that
@@ -57,6 +61,7 @@ final class Desk: ObservableObject {
     private func connect() {
         if demo {
             email = "me@example.org"
+            mine = [email]
             phase = .ready
             rows = Self.demoRows(Date())
             loaded = true
@@ -96,6 +101,7 @@ final class Desk: ObservableObject {
             defer { refreshing = false }
             do {
                 email = try await gmail.me()
+                if mine.isEmpty { mine = (try? await gmail.addresses()) ?? [email.lowercased()] }
                 let list = try await gmail.inbox()
                 let known = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
                 let fresh = try await gmail.threads(list.filter { known[$0.id]?.history != $0.history }.map(\.id))
@@ -151,6 +157,12 @@ final class Desk: ObservableObject {
 
     func back() {
         if mode == .read { mode = .list }
+    }
+
+    /// I shows the open thread's remote images, or hides them again. They stay off for every other thread.
+    func toggleImages() {
+        guard mode != .list, let c = current else { return }
+        images = images == c.id ? nil : c.id
     }
 
     func expandAll() {
@@ -257,7 +269,9 @@ final class Desk: ObservableObject {
     func startReply(all: Bool) {
         guard let c = current, let l = c.letters.last, mode != .reply else { return }
         guard !email.isEmpty else { return flash("Still connecting to Gmail") }
-        let skip = notMine()
+        // A reply to my own mail, from any of my addresses, goes to the people it went to.
+        var skip = notMine()
+        if l.labels.contains("SENT") { addresses(l.from).forEach { skip.insert($0.email.lowercased()) } }
         let r: (to: [Address], cc: [Address]) = all ? replyAll(l, notMe: skip) : (replyOne(l, notMe: skip), [])
         guard !r.to.isEmpty else { return flash("No one to reply to") }
         book.load(ask: true)
@@ -311,7 +325,7 @@ final class Desk: ObservableObject {
 
     /// The account and not-me.txt, read when a draft opens.
     private func notMine() -> Set<String> {
-        notMe(account: email, file: demo ? "" : (try? String(contentsOf: Paths.notMe, encoding: .utf8)) ?? "")
+        notMe(account: email, file: demo ? "" : (try? String(contentsOf: Paths.notMe, encoding: .utf8)) ?? "").union(mine)
     }
 
     private static func signOff() -> [String] {
@@ -381,11 +395,12 @@ final class Desk: ObservableObject {
         ]
     }
 
-    /// For screenshots: TELEX_DEMO=read opens the first thread, =reply replies to it, =html opens the newsletter.
+    /// For screenshots: TELEX_DEMO=read opens the first thread, =reply replies to it, =html opens the newsletter, =images with its images.
     func demoStart() {
         switch ProcessInfo.processInfo.environment["TELEX_DEMO"] {
         case "read": open()
         case "html": select(2); open()
+        case "images": select(2); open(); toggleImages()
         case "reply": open(); startReply(all: true); reply?.body = "Perfect, see you on **Thursday**.\n\n- Marc, please send me the list too."
         default: break
         }

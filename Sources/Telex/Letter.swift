@@ -22,6 +22,13 @@ struct Letter: Sendable, Equatable {
     var snippet = ""
 }
 
+extension Letter {
+    /// Sent mail, or mail from one of my addresses. `me` holds lowercased addresses.
+    func mine(_ me: Set<String>) -> Bool {
+        labels.contains("SENT") || addresses(from).contains { me.contains($0.email.lowercased()) }
+    }
+}
+
 /// A Gmail thread: its messages oldest first, without drafts and trashed messages.
 struct Conversation: Identifiable, Equatable, Sendable {
     let id: String
@@ -54,12 +61,11 @@ struct Conversation: Identifiable, Equatable, Sendable {
         }
     }
 
-    /// Everyone who wrote, in order of first message, "me" for the account. First names when there are several.
-    func senders(me: String) -> String {
+    /// Everyone who wrote, in order of first message, "me" for my own mail. First names when there are several.
+    func senders(me: Set<String>) -> String {
         var seen: [String] = []
         for l in letters {
-            let a = addresses(l.from).first
-            let name = a?.email.caseInsensitiveCompare(me) == .orderedSame ? "me" : senderName(l.from)
+            let name = l.mine(me) ? "me" : senderName(l.from)
             if !seen.contains(name) { seen.append(name) }
         }
         guard seen.count > 1 else { return seen.first ?? "" }

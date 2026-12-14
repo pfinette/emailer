@@ -96,7 +96,7 @@ private struct Rows: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(d.rows.enumerated()), id: \.element.id) { i, c in
-                        Row(c: c, me: d.email, selected: i == d.sel, hovered: hover == c.id)
+                        Row(c: c, me: d.mine, selected: i == d.sel, hovered: hover == c.id)
                             .onHover { hover = $0 ? c.id : (hover == c.id ? nil : hover) }
                             .onTapGesture {
                                 d.select(i)
@@ -119,17 +119,21 @@ private struct Rows: View {
     }
 }
 
-/// Senders, subject, a star when there is one, and when. Unread threads get a dot in the margin.
+/// Senders, subject, a star when there is one, and when. The selected thread sits on a highlighter swipe,
+/// unread ones get a dot in the margin, clear of the swipe.
 private struct Row: View {
     let c: Conversation
-    let me: String
+    let me: Set<String>
     let selected: Bool
     let hovered: Bool
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(c.senders(me: me)).foregroundStyle(Theme.ink).frame(width: 150, alignment: .leading)
-            Text(c.subject.isEmpty ? "(no subject)" : c.subject).foregroundStyle(selected ? Theme.ink : Theme.soft)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(c.senders(me: me)).foregroundStyle(Theme.ink).frame(width: 150, alignment: .leading)
+                Text(c.subject.isEmpty ? "(no subject)" : c.subject).foregroundStyle(selected ? Theme.ink : Theme.soft)
+            }
+            .background { if selected { Swipe(seed: c.id).fill(Theme.marker).offset(y: -Theme.drop(15)) } }
             Spacer(minLength: 0)
             if c.starred { Text("★").font(.system(size: 11)).foregroundStyle(Theme.soft).accessibilityLabel("Starred") }
             Text(when(c.at)).font(Theme.sans(12)).foregroundStyle(Theme.soft).fixedSize()
@@ -139,9 +143,9 @@ private struct Row: View {
         .offset(y: Theme.drop(15))
         .padding(.horizontal, 12)
         .frame(height: 36)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.sel).opacity(selected ? 1 : hovered ? 0.5 : 0))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.sel).opacity(hovered && !selected ? 0.5 : 0))
         .overlay(alignment: .leading) {
-            if c.unread { Circle().fill(Theme.ink).frame(width: 6, height: 6).offset(x: -1).accessibilityLabel("Unread") }
+            if c.unread { Circle().fill(Theme.ink).frame(width: 6, height: 6).offset(x: -10).accessibilityLabel("Unread") }
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -162,11 +166,11 @@ private struct ThreadView: View {
                     GeometryReader { g in
                         VStack(spacing: 0) {
                             Composer(c: d, d: r, isReply: true).frame(height: max(300, g.size.height * 0.55))
-                            MailWeb(html: Page.html(c, me: d.email), expand: d.expand, focus: false)
+                            MailWeb(html: Page.html(c, me: d.mine), remote: d.images == c.id, expand: d.expand, focus: false)
                         }
                     }
                 } else {
-                    MailWeb(html: Page.html(c, me: d.email), expand: d.expand, focus: true).padding(.top, 10)
+                    MailWeb(html: Page.html(c, me: d.mine), remote: d.images == c.id, expand: d.expand, focus: true).padding(.top, 10)
                 }
             }
         }
@@ -176,13 +180,14 @@ private struct ThreadView: View {
 /// The thread in the one shared web view. With `focus` it takes the keyboard, so arrows and Space scroll it.
 private struct MailWeb: NSViewRepresentable {
     let html: String
+    let remote: Bool
     let expand: Int
     let focus: Bool
 
     func makeNSView(context: Context) -> WKWebView { Mailroom.web }
 
     func updateNSView(_ w: WKWebView, context: Context) {
-        Mailroom.show(html)
+        Mailroom.show(html, remote: remote)
         if expand != Mailroom.expanded {
             Mailroom.expanded = expand
             w.evaluateJavaScript(Page.expandAll, in: nil, in: .defaultClient)
@@ -192,14 +197,15 @@ private struct MailWeb: NSViewRepresentable {
 }
 
 /// One web view for every thread, made at launch, because the first one costs about a fifth of a second.
-/// Page scripts are off, remote content is blocked (tracking pixels included), and links open in the browser.
-/// Nothing shows until the block is in place.
+/// Page scripts are off, remote content is blocked (tracking pixels included) unless asked for, and links
+/// open in the browser. Nothing shows until the block is in place.
 @MainActor
 enum Mailroom {
     static var expanded = 0
     private static var shown = ""
-    private static var pending: String?
-    private static var blocking = false
+    private static var remote = false
+    private static var pending: (String, Bool)?
+    private static var block: WKContentRuleList?
     private static let delegate = Delegate()
 
     static let web: WKWebView = {
@@ -218,14 +224,19 @@ enum Mailroom {
             let rule = #"[{"trigger":{"url-filter":"^https?:"},"action":{"type":"block"}}]"#
             guard let list = try? await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "telex.remote", encodedContentRuleList: rule) else { return }
             web.configuration.userContentController.add(list)
-            blocking = true
-            if let p = pending { show(p) }
+            block = list
+            if let (h, r) = pending { show(h, remote: r) }
         }
     }
 
-    static func show(_ html: String) {
-        guard blocking else { return pending = html }
-        guard html != shown else { return }
+    /// Loads the page, with or without remote content. Unchanged, it stays as it is.
+    static func show(_ html: String, remote r: Bool) {
+        guard let block else { return pending = (html, r) }
+        guard html != shown || r != remote else { return }
+        if r != remote {
+            r ? web.configuration.userContentController.remove(block) : web.configuration.userContentController.add(block)
+            remote = r
+        }
         shown = html
         pending = nil
         web.loadHTMLString(html, baseURL: nil)
@@ -260,7 +271,15 @@ private struct Footer: View {
                 Hint(key: "#", label: "Trash") { d.act(.trash) }
                 Hint(key: "S", label: c.starred ? "Unstar" : "Star") { d.act(.star) }
                 if d.mode == .read {
-                    ViewThatFits { Hint(key: "⇧U", label: "Unread") { d.act(.unread) }; Color.clear.frame(width: 0, height: 0) }
+                    ViewThatFits {
+                        HStack(spacing: 16) {
+                            Hint(key: "⇧U", label: "Unread") { d.act(.unread) }
+                            if c.letters.contains(where: { $0.html != nil }) {
+                                Hint(key: "I", label: d.images == c.id ? "No images" : "Images") { d.toggleImages() }
+                            }
+                        }
+                        Color.clear.frame(width: 0, height: 0)
+                    }
                 }
             }
             Spacer(minLength: 0)

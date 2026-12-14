@@ -32,8 +32,8 @@ final class TelexTests: XCTestCase {
         XCTAssertFalse(c.unread)
         c.label("STARRED", true)
         XCTAssertTrue(c.letters.allSatisfy { $0.labels.contains("STARRED") })
-        XCTAssertEqual(c.senders(me: "me@example.org"), "Lena, me")
-        XCTAssertEqual(Conversation(id: "t", history: "1", letters: [c.letters[0]]).senders(me: "me@example.org"), "Lena Hoffmann")
+        XCTAssertEqual(c.senders(me: ["me@example.org"]), "Lena, me")
+        XCTAssertEqual(Conversation(id: "t", history: "1", letters: [c.letters[0]]).senders(me: ["me@example.org"]), "Lena Hoffmann")
     }
 
     func testReplyGoesToTheSenderOrToTheRecipientsOfMyOwnMail() {
@@ -83,7 +83,7 @@ final class TelexTests: XCTestCase {
         b.text = "read"
         var c = letter("c", "New \"Q\" <new@x.com>", at: 3)
         c.html = "<p onclick=\"x\">A & B</p>"
-        let page = Page.html(Conversation(id: "t", history: "1", letters: [a, b, c]), me: "me@x.com")
+        let page = Page.html(Conversation(id: "t", history: "1", letters: [a, b, c]), me: ["me@x.com"])
         XCTAssertFalse(page.contains("<script>"))
         XCTAssertTrue(page.contains("<a href=\"https://rdcl.is\">https://rdcl.is</a>"))
         XCTAssertTrue(page.contains("data-mail=\"&lt;p onclick=&quot;x&quot;&gt;A &amp; B&lt;/p&gt;\""))
@@ -102,5 +102,27 @@ final class TelexTests: XCTestCase {
         XCTAssertEqual(when(ago(3), now: now), ago(3).formatted(.dateTime.weekday(.wide)))
         XCTAssertEqual(when(ago(20), now: now), ago(20).formatted(.dateTime.month(.abbreviated).day()))
         XCTAssertEqual(when(ago(400), now: now), ago(400).formatted(.dateTime.month(.abbreviated).year()))
+    }
+
+    func testDesignedMailShowsItsHtmlAndPeopleMailItsText() {
+        var l = letter("a", "Ting <t@x.com>", at: 1)
+        l.text = "Weekly report"
+        l.html = "<TABLE><tr><td>Report</td></tr></TABLE>"
+        let c = Conversation(id: "t", history: "1", letters: [l])
+        XCTAssertTrue(Page.html(c, me: []).contains("<iframe"))
+        l.html = "<div dir=ltr>Hi</div>"
+        XCTAssertFalse(Page.html(Conversation(id: "t", history: "1", letters: [l]), me: []).contains("<iframe"))
+        l.text = " \n"
+        XCTAssertTrue(Page.html(Conversation(id: "t", history: "1", letters: [l]), me: []).contains("<iframe"))
+    }
+
+    func testBlankRunsCloseUpAndSentMailIsMine() {
+        XCTAssertEqual(Page.text("a\n\n \n\n\t\nb"), "a\n\nb")
+        let alias = letter("a", "Pascal <pascal@finette.com>", at: 1, labels: ["SENT"])
+        let other = letter("b", "Lena <lena@esade.edu>", at: 2)
+        XCTAssertTrue(alias.mine([]))
+        XCTAssertTrue(letter("c", "P <P@rdcl.is>", at: 3).mine(["p@rdcl.is"]))
+        XCTAssertFalse(other.mine(["p@rdcl.is"]))
+        XCTAssertEqual(Conversation(id: "t", history: "1", letters: [alias, other]).senders(me: []), "me, Lena")
     }
 }

@@ -16,6 +16,8 @@ enum Theme {
     /// The button, the field being typed in and the suggestions.
     static let key = dyn(0xFFFFFF, 0x3E3E3B)
     static let edge = dyn(0xDDDDD9, 0x4A4A46)
+    /// The highlighter ink behind the selected thread, Dodo's swipe in Telex's yellow. Translucent, so overlaps darken.
+    static let marker = Color(nsColor: dynNS(0xF2C200, 0xFFCC00, alpha: 0.42, 0.5))
     /// RAL 1032 broom yellow and ink on it, the same in both themes.
     static let signal = Color(nsColor: rgb(0xDDB20F))
     static let signalInk = Color(nsColor: rgb(0x231F20))
@@ -40,12 +42,12 @@ enum Theme {
         Color(nsColor: dynNS(light, dark))
     }
 
-    private static func dynNS(_ light: UInt32, _ dark: UInt32) -> NSColor {
-        NSColor(name: nil) { a in rgb(a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light) }
+    private static func dynNS(_ light: UInt32, _ dark: UInt32, alpha la: CGFloat = 1, _ da: CGFloat = 1) -> NSColor {
+        NSColor(name: nil) { a in a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? rgb(dark, da) : rgb(light, la) }
     }
 
-    private static func rgb(_ hex: UInt32) -> NSColor {
-        NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    private static func rgb(_ hex: UInt32, _ alpha: CGFloat = 1) -> NSColor {
+        NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
     }
 }
 
@@ -162,5 +164,57 @@ struct QuietScroller: NSViewRepresentable {
     private final class Scroller: NSScroller {
         override class var isCompatibleWithOverlayScrollers: Bool { true }
         override func drawKnobSlot(in slotRect: NSRect, highlight flag: Bool) {}
+    }
+}
+
+/// A highlighter stroke across its frame, after Dodo's. The seed fixes the wobble, so a thread keeps its
+/// stroke on every redraw. The pen tips are cut on a slant, the edges waver, and ink pools where the pen lands and lifts.
+struct Swipe: Shape {
+    let seed: String
+
+    func path(in rect: CGRect) -> Path {
+        var r = Wobble(seed)
+        let a = rect.minX - 5 - r.in(0, 2), b = rect.maxX + 4 + r.in(0, 3)
+        let mid = rect.midY + 1, half: CGFloat = 10
+        let rise = r.in(-1.6, 1.6)
+        let steps = max(2, Int((b - a) / 18))
+        func y(_ i: Int, _ edge: CGFloat) -> CGFloat {
+            mid + edge + rise * (CGFloat(i) / CGFloat(steps) - 0.5) + r.in(-1.2, 1.2)
+        }
+        var pts: [CGPoint] = []
+        for i in 0...steps { pts.append(CGPoint(x: a + (b - a) * CGFloat(i) / CGFloat(steps) + (i == 0 ? r.in(2, 4) : 0), y: y(i, -half))) }
+        pts.append(CGPoint(x: b + r.in(1, 2.5), y: mid + rise / 2 + r.in(-2, 2)))
+        for i in stride(from: steps, through: 0, by: -1) {
+            pts.append(CGPoint(x: a + (b - a) * CGFloat(i) / CGFloat(steps) - (i == steps ? r.in(2, 5) : 0), y: y(i, half)))
+        }
+
+        // A closed outline through the midpoints, each point pulling the curve.
+        var p = Path()
+        func m(_ u: CGPoint, _ v: CGPoint) -> CGPoint { CGPoint(x: (u.x + v.x) / 2, y: (u.y + v.y) / 2) }
+        p.move(to: m(pts[pts.count - 1], pts[0]))
+        for i in pts.indices { p.addQuadCurve(to: m(pts[i], pts[(i + 1) % pts.count]), control: pts[i]) }
+        p.closeSubpath()
+        for (x, w) in [(a + r.in(1, 3), r.in(5, 8)), (b - r.in(5, 9), r.in(3, 6))] {
+            p.addRoundedRect(in: CGRect(x: x, y: mid - half + r.in(1, 2), width: w, height: half * 2 - r.in(2, 4)), cornerSize: CGSize(width: 2.5, height: 4))
+        }
+        return p
+    }
+}
+
+/// A random walk that comes back the same for the same seed.
+struct Wobble {
+    private var s: UInt64
+
+    init(_ seed: String) {
+        s = seed.utf8.reduce(0xCBF2_9CE4_8422_2325) { ($0 ^ UInt64($1)) &* 0x100_0000_01B3 }
+    }
+
+    mutating func `in`(_ lo: CGFloat, _ hi: CGFloat) -> CGFloat {
+        s &+= 0x9E37_79B9_7F4A_7C15
+        var z = s
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        z ^= z >> 31
+        return lo + (hi - lo) * CGFloat(z >> 11) / CGFloat(1 << 53)
     }
 }

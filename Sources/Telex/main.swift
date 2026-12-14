@@ -96,6 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case (_, "r"): d.open(); d.startReply(all: false)
         case (_, "a"): d.open(); d.startReply(all: true)
         case (_, ";"): d.expandAll()
+        case (_, "i"): d.toggleImages()
         default: return false
         }
         return true

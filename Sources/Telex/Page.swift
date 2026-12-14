@@ -5,11 +5,12 @@ import Foundation
 // sandboxed frame, so its styles stay inside it. Quoted tails fold to "···".
 
 enum Page {
-    static func html(_ c: Conversation, me: String) -> String {
+    /// `me` holds my addresses, lowercased.
+    static func html(_ c: Conversation, me: Set<String>) -> String {
         let newest = c.letters.last?.id
         let mails = c.letters.reversed().map { l in
             let open = l.id == newest || l.labels.contains("UNREAD")
-            return "<details class=m\(open ? " open" : "")><summary><span class=from>\(e(who(l.from, me)))</span>"
+            return "<details class=m\(open ? " open" : "")><summary><span class=from>\(e(l.mine(me) ? "me" : senderName(l.from)))</span>"
                 + "<span class=snip>\(e(l.snippet))</span><span class=when>\(e(when(l.at)))</span></summary>"
                 + "<div class=meta>\(e(recipients(l, me)))</div>"
                 + (l.attachments.isEmpty ? "" : "<div class=meta>Attachments: \(e(l.attachments.joined(separator: ", ")))</div>")
@@ -18,8 +19,11 @@ enum Page {
         return "<!doctype html><meta charset=utf-8><style>\(css)</style>" + mails.joined()
     }
 
+    /// Plain text reads best for mail people write. Designed mail, laid out in tables, or mail with no text part
+    /// shows its HTML.
     private static func body(_ l: Letter) -> String {
-        if let t = l.text { return "<div class=text>\(text(t))</div>" }
+        let designed = l.html?.range(of: "<table", options: .caseInsensitive) != nil
+        if let t = l.text, !designed, !t.allSatisfy(\.isWhitespace) { return "<div class=text>\(text(t))</div>" }
         // No allow-scripts: the frame runs nothing. Same origin lets Telex write the mail in and size the frame.
         if let h = l.html { return "<iframe sandbox=\"allow-same-origin allow-popups allow-popups-to-escape-sandbox\" data-mail=\"\(e(h))\"></iframe>" }
         return "<div class=text>This mail has no text to show.</div>"
@@ -27,7 +31,10 @@ enum Page {
 
     /// Plain text with links, and the quoted tail folded.
     static func text(_ s: String) -> String {
-        let lines = s.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        // Runs of blank lines, common in text parts made from HTML, close up to one.
+        let lines = s.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\n[ \t]*\n(?:[ \t]*\n)+", with: "\n\n", options: .regularExpression)
+            .components(separatedBy: "\n")
         let cut = quoteStart(lines)
         let head = linked(lines[..<cut].joined(separator: "\n").trimmingCharacters(in: .newlines))
         guard cut < lines.count else { return head }
@@ -65,15 +72,11 @@ enum Page {
         return out + e(ns.substring(from: at))
     }
 
-    private static func who(_ from: String, _ me: String) -> String {
-        addresses(from).first?.email.caseInsensitiveCompare(me) == .orderedSame ? "me" : senderName(from)
-    }
-
     /// "To you, Marc Schröder   Cc Ana Ruiz"
-    private static func recipients(_ l: Letter, _ me: String) -> String {
+    private static func recipients(_ l: Letter, _ me: Set<String>) -> String {
         func names(_ h: String) -> String {
             addresses(h).map { a in
-                a.email.caseInsensitiveCompare(me) == .orderedSame ? "you" : (a.name.isEmpty ? a.email : a.name)
+                me.contains(a.email.lowercased()) ? "you" : (a.name.isEmpty ? a.email : a.name)
             }.joined(separator: ", ")
         }
         let to = names(l.to), cc = names(l.cc)
