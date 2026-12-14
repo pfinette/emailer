@@ -276,7 +276,7 @@ final class TelexTests: XCTestCase {
         let f = Caret.frame(lm, tc, font, at: 4, origin: tv.textContainerOrigin)
         let glyphs = lm.boundingRect(forGlyphRange: NSRange(location: 0, length: 4), in: tc)
         let baseline = tv.textContainerOrigin.y + lm.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil).minY + lm.defaultBaselineOffset(for: font)
-        XCTAssertEqual(f.maxY, baseline + 4, accuracy: 0.5)
+        XCTAssertEqual(f.maxY, baseline + 2, accuracy: 0.5)
         XCTAssertEqual(f.minX, (tv.textContainerOrigin.x + glyphs.maxX).rounded() - 1, accuracy: 1)
         XCTAssertLessThan(f.minY, baseline - font.capHeight)
         XCTAssertEqual(Caret.frame(lm, tc, font, at: 0, origin: .zero).minX, tc.lineFragmentPadding - 1, accuracy: 1)

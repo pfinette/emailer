@@ -175,19 +175,23 @@ private struct Files: View {
     @ObservedObject var d: Draft
 
     var body: some View {
-        Line(label: "Files", editing: false) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 16) {
-                    ForEach(Array(d.files.enumerated()), id: \.offset) { i, f in
-                        HStack(spacing: 6) {
-                            Text(f.name).foregroundStyle(Theme.ink)
-                            if let n = f.data?.count { Text(size(n)).foregroundStyle(Theme.soft) }
-                            Button { d.files.remove(at: i) } label: { Text("×").foregroundStyle(Theme.soft) }
-                                .buttonStyle(.plain).focusable(false).accessibilityLabel("Remove \(f.name)")
-                        }
+        // One file to a line, each as tall as the lines above.
+        HStack(alignment: .top, spacing: 0) {
+            Text("Files").font(Theme.sans(13)).foregroundStyle(Theme.soft).frame(width: 64, height: 32, alignment: .leading)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(d.files.enumerated()), id: \.offset) { i, f in
+                    HStack(spacing: 6) {
+                        Text(f.name).foregroundStyle(Theme.ink).truncationMode(.middle)
+                        if let n = f.data?.count { Text(size(n)).foregroundStyle(Theme.soft).fixedSize() }
+                        Button { d.files.remove(at: i) } label: { Text("×").foregroundStyle(Theme.soft) }
+                            .buttonStyle(.plain).focusable(false).accessibilityLabel("Remove \(f.name)")
                     }
+                    .lineLimit(1)
+                    .frame(height: 32)
                 }
             }
+            .font(Theme.sans(15))
+            .padding(.horizontal, 12)
         }
     }
 
