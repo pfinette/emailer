@@ -1,0 +1,279 @@
+import AppKit
+import SwiftUI
+import WebKit
+
+// One thing at a time: the inbox as a list, or one thread full width with the
+// newest mail on top. A reply opens above the thread it answers.
+
+struct RootView: View {
+    @ObservedObject var d: Desk
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Alerts(d: d).frame(height: 28).padding(.bottom, 10)
+            Screen(d: d).frame(maxHeight: .infinity)
+            if d.mode != .reply { Footer(d: d) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.body)
+        .ignoresSafeArea()
+    }
+}
+
+/// What went wrong, or what just happened, in words beside the window's own buttons.
+private struct Alerts: View {
+    @ObservedObject var d: Desk
+
+    var body: some View {
+        HStack {
+            Spacer(minLength: 0)
+            if let n = d.notice {
+                Text(n)
+            } else if let e = d.error {
+                Text(firstLine(e)).help(e)
+            }
+        }
+        .font(Theme.sans(13))
+        .foregroundStyle(Theme.ink)
+        .lineLimit(1)
+        .offset(y: Theme.drop(13))
+        .padding(.leading, 86)
+        .padding(.trailing, Theme.margin)
+    }
+}
+
+private struct Screen: View {
+    @ObservedObject var d: Desk
+
+    var body: some View {
+        switch d.phase {
+        case .starting:
+            Color.clear
+        case .needClient:
+            Message(head: "Add a client file", sentence: "Save your Google OAuth client as ~/.config/telex/client.json, then reopen Telex.")
+        case .needSignIn:
+            VStack(alignment: .leading, spacing: 0) {
+                Message(head: "Sign in", sentence: "Telex needs Gmail access to read, send and file mail.").fixedSize(horizontal: false, vertical: true)
+                Key(title: "Sign in") { d.signIn() }.padding(.horizontal, Theme.margin).padding(.top, 20)
+                Spacer(minLength: 0)
+            }
+        case .signingIn:
+            Message(head: "Finish in your browser", sentence: "Telex waits five minutes for Google's consent screen.")
+        case .ready where d.mode != .list && d.current != nil:
+            ThreadView(d: d)
+        case .ready where d.rows.isEmpty:
+            d.loaded ? Message(head: "Nothing in the inbox", sentence: "Post says when new mail arrives.") : nil
+        case .ready:
+            VStack(spacing: 0) {
+                Headline(text: "Inbox")
+                Rows(d: d)
+            }
+        }
+    }
+}
+
+/// A headline and one sentence under it.
+private struct Message: View {
+    let head: String
+    let sentence: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Headline(text: head)
+            Text(sentence).font(Theme.sans(15)).lineSpacing(Theme.leading).foregroundStyle(Theme.soft).padding(.horizontal, Theme.margin)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct Rows: View {
+    @ObservedObject var d: Desk
+    @State private var hover: String?
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(d.rows.enumerated()), id: \.element.id) { i, c in
+                        Row(c: c, me: d.email, selected: i == d.sel, hovered: hover == c.id)
+                            .onHover { hover = $0 ? c.id : (hover == c.id ? nil : hover) }
+                            .onTapGesture {
+                                d.select(i)
+                                d.open()
+                            }
+                            .accessibilityAction { d.select(i); d.open() }
+                            .accessibilityAction(named: "Archive") { d.select(i); d.act(.archive) }
+                            .accessibilityAction(named: "Trash") { d.select(i); d.act(.trash) }
+                            .id(c.id)
+                    }
+                }
+                .padding(.horizontal, Theme.margin - 12)
+                .padding(.vertical, 14)
+                .background(QuietScroller())
+            }
+            .onChange(of: d.sel) { _, i in
+                if d.rows.indices.contains(i) { proxy.scrollTo(d.rows[i].id) }
+            }
+        }
+    }
+}
+
+/// Senders, subject, a star when there is one, and when. Unread threads get a dot in the margin.
+private struct Row: View {
+    let c: Conversation
+    let me: String
+    let selected: Bool
+    let hovered: Bool
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(c.senders(me: me)).foregroundStyle(Theme.ink).frame(width: 150, alignment: .leading)
+            Text(c.subject.isEmpty ? "(no subject)" : c.subject).foregroundStyle(selected ? Theme.ink : Theme.soft)
+            Spacer(minLength: 0)
+            if c.starred { Text("★").font(.system(size: 11)).foregroundStyle(Theme.soft).accessibilityLabel("Starred") }
+            Text(when(c.at)).font(Theme.sans(12)).foregroundStyle(Theme.soft).fixedSize()
+        }
+        .font(Theme.sans(15))
+        .lineLimit(1)
+        .offset(y: Theme.drop(15))
+        .padding(.horizontal, 12)
+        .frame(height: 36)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.sel).opacity(selected ? 1 : hovered ? 0.5 : 0))
+        .overlay(alignment: .leading) {
+            if c.unread { Circle().fill(Theme.ink).frame(width: 6, height: 6).offset(x: -1).accessibilityLabel("Unread") }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+    }
+}
+
+/// The subject, the reply box while there is one, and the thread.
+private struct ThreadView: View {
+    @ObservedObject var d: Desk
+
+    var body: some View {
+        if let c = d.current {
+            VStack(spacing: 0) {
+                Headline(text: c.subject.isEmpty ? "(no subject)" : c.subject, size: 22)
+                if let r = d.reply {
+                    // Half the window for the reply, the rest for the thread under it.
+                    GeometryReader { g in
+                        VStack(spacing: 0) {
+                            Composer(c: d, d: r, isReply: true).frame(height: max(300, g.size.height * 0.55))
+                            MailWeb(html: Page.html(c, me: d.email), expand: d.expand, focus: false)
+                        }
+                    }
+                } else {
+                    MailWeb(html: Page.html(c, me: d.email), expand: d.expand, focus: true).padding(.top, 10)
+                }
+            }
+        }
+    }
+}
+
+/// The thread in the one shared web view. With `focus` it takes the keyboard, so arrows and Space scroll it.
+private struct MailWeb: NSViewRepresentable {
+    let html: String
+    let expand: Int
+    let focus: Bool
+
+    func makeNSView(context: Context) -> WKWebView { Mailroom.web }
+
+    func updateNSView(_ w: WKWebView, context: Context) {
+        Mailroom.show(html)
+        if expand != Mailroom.expanded {
+            Mailroom.expanded = expand
+            w.evaluateJavaScript(Page.expandAll, in: nil, in: .defaultClient)
+        }
+        if focus { DispatchQueue.main.async { w.window?.makeFirstResponder(w) } }
+    }
+}
+
+/// One web view for every thread, made at launch, because the first one costs about a fifth of a second.
+/// Page scripts are off, remote content is blocked (tracking pixels included), and links open in the browser.
+/// Nothing shows until the block is in place.
+@MainActor
+enum Mailroom {
+    static var expanded = 0
+    private static var shown = ""
+    private static var pending: String?
+    private static var blocking = false
+    private static let delegate = Delegate()
+
+    static let web: WKWebView = {
+        let config = WKWebViewConfiguration()
+        config.defaultWebpagePreferences.allowsContentJavaScript = false
+        config.websiteDataStore = .nonPersistent()
+        let w = WKWebView(frame: .zero, configuration: config)
+        w.navigationDelegate = delegate
+        w.underPageBackgroundColor = Theme.bodyNS
+        return w
+    }()
+
+    static func warm() {
+        _ = web
+        Task {
+            let rule = #"[{"trigger":{"url-filter":"^https?:"},"action":{"type":"block"}}]"#
+            guard let list = try? await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "telex.remote", encodedContentRuleList: rule) else { return }
+            web.configuration.userContentController.add(list)
+            blocking = true
+            if let p = pending { show(p) }
+        }
+    }
+
+    static func show(_ html: String) {
+        guard blocking else { return pending = html }
+        guard html != shown else { return }
+        shown = html
+        pending = nil
+        web.loadHTMLString(html, baseURL: nil)
+    }
+
+    /// The view only ever shows the page Telex hands it. Clicked web links go to the browser; forms,
+    /// redirects and everything else that would leave the page are cancelled.
+    private final class Delegate: NSObject, WKNavigationDelegate {
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+            // Web and mail links only, so a mail can't open a file or start an app.
+            if action.navigationType == .linkActivated, let url = action.request.url, ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") {
+                NSWorkspace.shared.open(url)
+            }
+            return action.request.url?.scheme == "about" ? .allow : .cancel
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            webView.evaluateJavaScript(Page.finish, in: nil, in: .defaultClient)
+        }
+    }
+}
+
+/// The keys the screen takes, printed. The footer is the manual.
+private struct Footer: View {
+    @ObservedObject var d: Desk
+
+    var body: some View {
+        HStack(spacing: 16) {
+            if d.phase == .ready, let c = d.current {
+                if d.mode == .read { Hint(key: "U", label: "Back") { d.back() } } else { Hint(key: "↵", label: "Open") { d.open() } }
+                Hint(key: "E", label: "Archive") { d.act(.archive) }.help("Mark read and archive")
+                Hint(key: "#", label: "Trash") { d.act(.trash) }
+                Hint(key: "S", label: c.starred ? "Unstar" : "Star") { d.act(.star) }
+                if d.mode == .read {
+                    ViewThatFits { Hint(key: "⇧U", label: "Unread") { d.act(.unread) }; Color.clear.frame(width: 0, height: 0) }
+                }
+            }
+            Spacer(minLength: 0)
+            if d.phase == .ready {
+                if d.mode == .read {
+                    Hint(key: "R", label: "Reply") { d.startReply(all: false) }
+                    Hint(key: "A", label: "Reply all") { d.startReply(all: true) }
+                } else {
+                    Hint(key: "Z", label: "Undo") { d.undo() }
+                }
+            }
+        }
+        .padding(.horizontal, Theme.margin)
+        .frame(height: 68)
+    }
+}

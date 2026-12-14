@@ -1,0 +1,106 @@
+import XCTest
+@testable import Telex
+
+final class TelexTests: XCTestCase {
+    private func letter(_ id: String, _ from: String, at: Double, labels: Set<String> = ["INBOX"]) -> Letter {
+        var l = Letter()
+        l.id = id
+        l.from = from
+        l.at = Date(timeIntervalSince1970: at)
+        l.labels = labels
+        return l
+    }
+
+    func testConversationDropsDraftsAndTrashAndKeepsOldestFirst() throws {
+        func m(_ id: String, _ at: Int, _ labels: [String]) -> GmailMessage {
+            let json = #"{"id":"\#(id)","labelIds":\#(labels),"internalDate":"\#(at)000"}"#
+            return try! JSONDecoder().decode(GmailMessage.self, from: Data(json.utf8))
+        }
+        let c = try XCTUnwrap(Conversation(id: "t", history: "9", messages: [m("b", 2, ["INBOX"]), m("d", 3, ["DRAFT"]), m("a", 1, ["SENT"]), m("x", 4, ["TRASH"])]))
+        XCTAssertEqual(c.letters.map(\.id), ["a", "b"])
+        XCTAssertNil(Conversation(id: "t", history: "9", messages: [m("d", 1, ["DRAFT"])]))
+    }
+
+    func testLabelsAndSenders() {
+        var c = Conversation(id: "t", history: "1", letters: [
+            letter("1", "Lena Hoffmann <lena@esade.edu>", at: 1),
+            letter("2", "Me <ME@example.org>", at: 2, labels: ["INBOX", "UNREAD"]),
+            letter("3", "Lena Hoffmann <lena@esade.edu>", at: 3),
+        ])
+        XCTAssertTrue(c.unread)
+        c.label("UNREAD", false)
+        XCTAssertFalse(c.unread)
+        c.label("STARRED", true)
+        XCTAssertTrue(c.letters.allSatisfy { $0.labels.contains("STARRED") })
+        XCTAssertEqual(c.senders(me: "me@example.org"), "Lena, me")
+        XCTAssertEqual(Conversation(id: "t", history: "1", letters: [c.letters[0]]).senders(me: "me@example.org"), "Lena Hoffmann")
+    }
+
+    func testReplyGoesToTheSenderOrToTheRecipientsOfMyOwnMail() {
+        var l = letter("1", "Lena <lena@esade.edu>", at: 1)
+        l.to = "me@example.org, Marc <marc@example.com>"
+        XCTAssertEqual(replyOne(l, notMe: ["me@example.org"]).map(\.email), ["lena@esade.edu"])
+        l.replyTo = "list@esade.edu"
+        XCTAssertEqual(replyOne(l, notMe: ["me@example.org"]).map(\.email), ["list@esade.edu"])
+        var mine = letter("2", "Me <me@example.org>", at: 2)
+        mine.to = "Marc <marc@example.com>, me@example.org"
+        XCTAssertEqual(replyOne(mine, notMe: ["me@example.org"]).map(\.email), ["marc@example.com"])
+    }
+
+    func testReplyQuotesInGmailsFormat() {
+        var l = letter("1", "Lena <lena@esade.edu>", at: 0)
+        l.text = "Hi,\n\nThursday?"
+        l.html = "<html><head><style>p{color:red}</style></head><body class=x><p>Thursday?</p><script>x()</script></body></html>"
+        let q = Quote(l)
+        XCTAssertTrue(q.attribution.hasPrefix("On "))
+        XCTAssertTrue(q.attribution.hasSuffix(" Lena <lena@esade.edu> wrote:"))
+        let raw = Outgoing.plain("Yes.", ["P"], quote: q)
+        XCTAssertEqual(raw, "Yes.\r\n\r\nP\r\n\r\n\(q.attribution)\r\n> Hi,\r\n>\r\n> Thursday?\r\n")
+        let html = Outgoing.quoted(q)
+        XCTAssertTrue(html.contains("<div class=\"gmail_quote\">"))
+        XCTAssertTrue(html.contains("<blockquote class=\"gmail_quote\""))
+        XCTAssertTrue(html.contains("<p>Thursday?</p>"))
+        XCTAssertFalse(html.contains("color:red"))
+        XCTAssertFalse(html.contains("script"))
+        XCTAssertTrue(html.contains("Lena &lt;lena@esade.edu&gt; wrote:"))
+        let mime = Outgoing.mime(to: [Address(name: "", email: "lena@esade.edu")], cc: [], subject: "Re: x", body: "Yes.", signOff: [], quote: q, boundary: "B")
+        XCTAssertTrue(mime.hasSuffix("--B--\r\n"))
+    }
+
+    func testQuotedTailStartsAtTheAttribution() {
+        let wrapped = ["Thursday works.", "", "On Mon, Dec 14, 2026 at 9:00 AM Lena <lena@esade.edu>", "wrote:", "> Hi", ">", "> Which day?", ""]
+        XCTAssertEqual(Page.quoteStart(wrapped), 2)
+        XCTAssertEqual(Page.quoteStart(["Yes.", "", "Lena wrote:", "> Hi"]), 2)
+        XCTAssertEqual(Page.quoteStart(["Yes.", "> not at the end", "Bye"]), 3)
+        XCTAssertEqual(Page.quoteStart(["> all quote"]), 0)
+        XCTAssertEqual(Page.quoteStart([""]), 1)
+    }
+
+    func testPageEscapesMailAndOpensNewestAndUnread() {
+        var a = letter("a", "Old <old@x.com>", at: 1, labels: ["INBOX", "UNREAD"])
+        a.text = "<script>alert(1)</script> see https://rdcl.is"
+        var b = letter("b", "Mid <mid@x.com>", at: 2)
+        b.text = "read"
+        var c = letter("c", "New \"Q\" <new@x.com>", at: 3)
+        c.html = "<p onclick=\"x\">A & B</p>"
+        let page = Page.html(Conversation(id: "t", history: "1", letters: [a, b, c]), me: "me@x.com")
+        XCTAssertFalse(page.contains("<script>"))
+        XCTAssertTrue(page.contains("<a href=\"https://rdcl.is\">https://rdcl.is</a>"))
+        XCTAssertTrue(page.contains("data-mail=\"&lt;p onclick=&quot;x&quot;&gt;A &amp; B&lt;/p&gt;\""))
+        XCTAssertFalse(page.contains("allow-scripts"))
+        // Newest first: c open, b folded, a open because unread.
+        let opens = page.components(separatedBy: "<details class=m").dropFirst().map { $0.hasPrefix(" open") }
+        XCTAssertEqual(opens, [true, false, true])
+    }
+
+    func testDatesReadAsWords() {
+        let cal = Calendar.current
+        let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 15))!
+        func ago(_ days: Int) -> Date { cal.date(byAdding: .day, value: -days, to: now)! }
+        XCTAssertEqual(when(cal.date(bySettingHour: 9, minute: 5, second: 0, of: now)!, now: now), "09:05")
+        XCTAssertEqual(when(ago(1), now: now), "Yesterday")
+        XCTAssertEqual(when(ago(3), now: now), ago(3).formatted(.dateTime.weekday(.wide)))
+        XCTAssertEqual(when(ago(20), now: now), ago(20).formatted(.dateTime.month(.abbreviated).day()))
+        XCTAssertEqual(when(ago(400), now: now), ago(400).formatted(.dateTime.month(.abbreviated).year()))
+    }
+}

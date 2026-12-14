@@ -1,0 +1,150 @@
+import Foundation
+
+// A thread as one web page, newest mail on top. The newest and any unread mail
+// are open; the rest fold to one line. HTML mail sits on a white sheet in a
+// sandboxed frame, so its styles stay inside it. Quoted tails fold to "···".
+
+enum Page {
+    static func html(_ c: Conversation, me: String) -> String {
+        let newest = c.letters.last?.id
+        let mails = c.letters.reversed().map { l in
+            let open = l.id == newest || l.labels.contains("UNREAD")
+            return "<details class=m\(open ? " open" : "")><summary><span class=from>\(e(who(l.from, me)))</span>"
+                + "<span class=snip>\(e(l.snippet))</span><span class=when>\(e(when(l.at)))</span></summary>"
+                + "<div class=meta>\(e(recipients(l, me)))</div>"
+                + (l.attachments.isEmpty ? "" : "<div class=meta>Attachments: \(e(l.attachments.joined(separator: ", ")))</div>")
+                + body(l) + "</details>"
+        }
+        return "<!doctype html><meta charset=utf-8><style>\(css)</style>" + mails.joined()
+    }
+
+    private static func body(_ l: Letter) -> String {
+        if let t = l.text { return "<div class=text>\(text(t))</div>" }
+        // No allow-scripts: the frame runs nothing. Same origin lets Telex write the mail in and size the frame.
+        if let h = l.html { return "<iframe sandbox=\"allow-same-origin allow-popups allow-popups-to-escape-sandbox\" data-mail=\"\(e(h))\"></iframe>" }
+        return "<div class=text>This mail has no text to show.</div>"
+    }
+
+    /// Plain text with links, and the quoted tail folded.
+    static func text(_ s: String) -> String {
+        let lines = s.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        let cut = quoteStart(lines)
+        let head = linked(lines[..<cut].joined(separator: "\n").trimmingCharacters(in: .newlines))
+        guard cut < lines.count else { return head }
+        return head + "<details class=q><summary>···</summary>\(linked(lines[cut...].joined(separator: "\n")))</details>"
+    }
+
+    /// Where the trailing run of "> " lines starts, with the "On … wrote:" lines above it. `lines.count` when there is none.
+    static func quoteStart(_ lines: [String]) -> Int {
+        let blank = { (s: String) in s.allSatisfy(\.isWhitespace) }
+        var i = lines.count
+        while i > 0, blank(lines[i - 1]) || lines[i - 1].hasPrefix(">") { i -= 1 }
+        guard lines[i...].contains(where: { $0.hasPrefix(">") }) else { return lines.count }
+        var j = i
+        while j > 0, blank(lines[j - 1]) { j -= 1 }
+        // Mail clients wrap a long attribution over two lines.
+        if j > 0, lines[j - 1].hasSuffix("wrote:") {
+            j -= 1
+            if j > 0, !lines[j].hasPrefix("On "), lines[j - 1].hasPrefix("On ") { j -= 1 }
+            return j
+        }
+        return i
+    }
+
+    private static func linked(_ s: String) -> String {
+        let ns = s as NSString
+        var out = ""
+        var at = 0
+        let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+        for m in detector?.matches(in: s, range: NSRange(location: 0, length: ns.length)) ?? [] {
+            guard let url = m.url, ["http", "https", "mailto"].contains(url.scheme ?? "") else { continue }
+            out += e(ns.substring(with: NSRange(location: at, length: m.range.location - at)))
+            out += "<a href=\"\(e(url.absoluteString))\">\(e(ns.substring(with: m.range)))</a>"
+            at = NSMaxRange(m.range)
+        }
+        return out + e(ns.substring(from: at))
+    }
+
+    private static func who(_ from: String, _ me: String) -> String {
+        addresses(from).first?.email.caseInsensitiveCompare(me) == .orderedSame ? "me" : senderName(from)
+    }
+
+    /// "To you, Marc Schröder   Cc Ana Ruiz"
+    private static func recipients(_ l: Letter, _ me: String) -> String {
+        func names(_ h: String) -> String {
+            addresses(h).map { a in
+                a.email.caseInsensitiveCompare(me) == .orderedSame ? "you" : (a.name.isEmpty ? a.email : a.name)
+            }.joined(separator: ", ")
+        }
+        let to = names(l.to), cc = names(l.cc)
+        return [to.isEmpty ? "" : "To \(to)", cc.isEmpty ? "" : "Cc \(cc)"].filter { !$0.isEmpty }.joined(separator: "   ")
+    }
+
+    private static func e(_ s: String) -> String { Outgoing.escape(s) }
+
+    /// Run in Telex's own script world after each load. Writes each HTML mail into its frame, folds its quotes,
+    /// and fits the frame to it. WebKit leaves srcdoc frames empty here, so the mail goes in this way.
+    static let finish = """
+    for (const f of document.querySelectorAll('iframe')) {
+      const d = f.contentDocument
+      if (!d || f.dataset.done) continue
+      f.dataset.done = 1
+      d.open()
+      d.write(f.dataset.mail)
+      d.close()
+      const st = d.createElement('style')
+      st.textContent = 'details.q>summary{list-style:none;cursor:default;color:#62625E;font:15px -apple-system,sans-serif}details.q>summary::-webkit-details-marker{display:none}'
+      d.head ? d.head.append(st) : d.documentElement.append(st)
+      for (const q of d.querySelectorAll('.gmail_quote, blockquote[type=cite]')) {
+        if (q.parentElement && q.parentElement.closest('.gmail_quote, blockquote[type=cite], details.q')) continue
+        const w = d.createElement('details'), s = d.createElement('summary')
+        w.className = 'q'
+        s.textContent = '···'
+        q.replaceWith(w)
+        w.append(s, q)
+      }
+      const fit = () => { f.style.height = Math.ceil(Math.max(d.documentElement.getBoundingClientRect().height, d.body ? d.body.scrollHeight : 0)) + 'px' }
+      new ResizeObserver(fit).observe(d.documentElement)
+      fit()
+    }
+    """
+
+    static let expandAll = "document.querySelectorAll('details.m').forEach(d => d.open = true)"
+
+    private static let css = """
+    :root{color-scheme:light dark;--ink:#222220;--soft:#62625E;--body:#F3F3F1}
+    @media (prefers-color-scheme:dark){:root{--ink:#DEDDD7;--soft:#A6A59E;--body:#2E2E2C}}
+    html{background:var(--body);scrollbar-width:none}
+    body{margin:0;padding:6px 36px 48px;font:15px/24px "Akkurat",-apple-system,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+    details.m{margin:0 0 22px}
+    summary{list-style:none;cursor:default}
+    summary::-webkit-details-marker{display:none}
+    details.m>summary{display:flex;gap:12px;align-items:baseline}
+    .from{flex:none}
+    .snip{flex:1;min-width:0;color:var(--soft);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    details[open]>summary .snip{visibility:hidden}
+    .when{flex:none;color:var(--soft);font-size:12px}
+    .meta{color:var(--soft);font-size:13px;line-height:20px}
+    .text{white-space:pre-wrap;overflow-wrap:anywhere;max-width:600px;margin-top:14px}
+    a{color:inherit}
+    details.q>summary{color:var(--soft)}
+    iframe{display:block;width:100%;height:0;border:0;margin-top:12px;background:#fff;border-radius:8px}
+    """
+}
+
+/// The time today, then Yesterday, the weekday this week, "Nov 28", and "Nov 2025" for older years.
+func when(_ d: Date, now: Date = Date()) -> String {
+    let cal = Calendar.current
+    let days = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: cal.startOfDay(for: now)).day ?? 0
+    if days <= 0 { return clock.string(from: d) }
+    if days == 1 { return "Yesterday" }
+    if days < 7 { return d.formatted(.dateTime.weekday(.wide)) }
+    if cal.isDate(d, equalTo: now, toGranularity: .year) { return d.formatted(.dateTime.month(.abbreviated).day()) }
+    return d.formatted(.dateTime.month(.abbreviated).year())
+}
+
+private let clock: DateFormatter = {
+    let f = DateFormatter()
+    f.dateFormat = "HH:mm"
+    return f
+}()
