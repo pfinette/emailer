@@ -1,8 +1,8 @@
 import XCTest
 import AppKit
-@testable import Telex
+@testable import Dart
 
-final class TelexTests: XCTestCase {
+final class DartTests: XCTestCase {
     private func letter(_ id: String, _ from: String, at: Double, labels: Set<String> = ["INBOX"]) -> Letter {
         var l = Letter()
         l.id = id

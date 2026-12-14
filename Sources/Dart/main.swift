@@ -2,8 +2,8 @@ import AppKit
 import Combine
 import SwiftUI
 
-// Telex: Gmail triage, one key per action. Post says when mail has come;
-// Telex is where it gets read, answered, archived or trashed.
+// Dart: Gmail triage, one key per action. Post says when mail has come;
+// Dart is where it gets read, answered, archived or trashed.
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
@@ -17,8 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var watch: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // TELEX_APPEARANCE=dark|light pins the appearance, for screenshots.
-        switch ProcessInfo.processInfo.environment["TELEX_APPEARANCE"] {
+        // DART_APPEARANCE=dark|light pins the appearance, for screenshots.
+        switch ProcessInfo.processInfo.environment["DART_APPEARANCE"] {
         case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
         case "light": NSApp.appearance = NSAppearance(named: .aqua)
         default: break
@@ -31,7 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false
         )
-        window.title = "Telex"
+        window.title = "Dart"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
@@ -56,7 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         watch = desk.$compose.receive(on: RunLoop.main).sink { [weak self] d in self?.showNewMail(d) }
         desk.onKeys = { [weak self] in self?.showKeys() }
         desk.demoStart()
-        if ProcessInfo.processInfo.environment["TELEX_DEMO"] == "keys" { showKeys() }
+        if ProcessInfo.processInfo.environment["DART_DEMO"] == "keys" { showKeys() }
     }
 
     /// Opens a window for each new mail and closes it once the mail is sent or dropped.
@@ -93,13 +93,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return false
     }
 
-    /// The Dock icon, opening Telex again, or switching to it with no window open brings the inbox back.
+    /// The Dock icon, opening Dart again, or switching to it with no window open brings the inbox back.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         showInbox()
         return false
     }
 
-    /// telex://inbox, from a click on Post's dot: the inbox, read fresh. A reply in progress stays as it is.
+    /// dart://inbox, from a click on Post's dot: the inbox, read fresh. A reply in progress stays as it is.
     /// On a cold start the link can arrive before the window exists, so showInbox() tolerates a missing window.
     func application(_ application: NSApplication, open urls: [URL]) {
         if urls.contains(where: { $0.host == "inbox" }) { desk.showInbox() }
@@ -143,7 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let repeats: Bool
     }
 
-    /// Gmail's keys. In a reply only esc, ⌘↵ and the three marks are Telex's; every other key is typing.
+    /// Gmail's keys. In a reply only esc, ⌘↵ and the three marks are Dart's; every other key is typing.
     /// Moves repeat while held; actions don't, so a held E archives one thread, not twenty.
     private func key(_ e: Press) -> Bool {
         let d = desk
@@ -266,8 +266,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func installMenu() {
         let bar = NSMenu()
         let app = NSMenu()
-        app.addItem(withTitle: "Hide Telex", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        app.addItem(withTitle: "Quit Telex", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        app.addItem(withTitle: "Hide Dart", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        app.addItem(withTitle: "Quit Dart", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let file = NSMenu(title: "File")
         file.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         file.addItem(withTitle: "Commands…", action: #selector(palette), keyEquivalent: "k").target = self

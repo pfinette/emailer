@@ -15,7 +15,13 @@ enum Fail: Error {
 }
 
 enum Paths {
-    static let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/telex")
+    static let dir: URL = {
+        let config = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config")
+        let dir = config.appendingPathComponent("dart")
+        // Telex's folder, from before the rename, moves over once. It fails harmlessly after that.
+        try? FileManager.default.moveItem(at: config.appendingPathComponent("telex"), to: dir)
+        return dir
+    }()
     static let client = dir.appendingPathComponent("client.json")
     /// Addresses reply all leaves out, one per line. Pascal edits it by hand.
     static let notMe = dir.appendingPathComponent("not-me.txt")
@@ -43,14 +49,24 @@ struct OAuthClient: Sendable {
 
 /// The refresh token, as a generic password.
 enum Keychain {
-    private static var query: [String: Any] { [
+    private static var query: [String: Any] { query("local.dart") }
+
+    private static func query(_ service: String) -> [String: Any] { [
         kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "local.telex",
+        kSecAttrService as String: service,
         kSecAttrAccount as String: "gmail-refresh-token",
     ] }
 
     static func read() -> String? {
-        var q = query
+        if let token = read("local.dart") { return token }
+        // Telex's sign-in, from before the rename, moves over once.
+        guard let token = read("local.telex"), (try? write(token)) != nil else { return nil }
+        SecItemDelete(query("local.telex") as CFDictionary)
+        return token
+    }
+
+    private static func read(_ service: String) -> String? {
+        var q = query(service)
         q[kSecReturnData as String] = true
         var out: CFTypeRef?
         guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
@@ -213,7 +229,7 @@ actor Gmail {
     /// Send a raw RFC 5322 message. A reply names its thread so Gmail files it there.
     /// Through Gmail's upload endpoint, which takes messages up to 35 MB where the plain call stops at 5.
     func send(_ raw: String, thread: String?) async throws {
-        let b = "telex-upload-\(UUID().uuidString)"
+        let b = "dart-upload-\(UUID().uuidString)"
         let meta = try JSONEncoder().encode(["threadId": thread])
         var body = Data("--\(b)\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".utf8) + meta
         body += Data("\r\n--\(b)\r\nContent-Type: message/rfc822\r\n\r\n\(raw)\r\n--\(b)--\r\n".utf8)
@@ -332,7 +348,7 @@ actor Gmail {
 /// Waits on 127.0.0.1 for Google's redirect and hands back the code.
 private final class Loopback: @unchecked Sendable {
     private let listener: NWListener
-    private let queue = DispatchQueue(label: "telex.loopback")
+    private let queue = DispatchQueue(label: "dart.loopback")
     // Every handler runs on `queue`, so these need no lock.
     private var cont: CheckedContinuation<(String, String), Error>?
     private var redirect = ""
@@ -380,7 +396,7 @@ private final class Loopback: @unchecked Sendable {
                 return
             }
             let code = value("code")
-            let body = code != nil ? "Telex is signed in. You can close this tab." : "Sign-in was cancelled. Try again from Telex."
+            let body = code != nil ? "Dart is signed in. You can close this tab." : "Sign-in was cancelled. Try again from Dart."
             let reply = "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: \(body.utf8.count)\r\n\r\n\(body)"
             conn.send(content: Data(reply.utf8), completion: .contentProcessed { _ in conn.cancel() })
             finish(code.map { .success($0) } ?? .failure(Fail.other(value("error") ?? "Sign-in failed")))

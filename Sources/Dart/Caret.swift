@@ -1,7 +1,7 @@
 import AppKit
 
 /// The cursor in text fields. AppKit sizes its own to Akkurat's tall line box, and once you stop typing it drops
-/// below the text. Telex hides it and stands its own on the baseline: a steady orange bar. It rides on the field
+/// below the text. Dart hides it and stands its own on the baseline: a steady orange bar. It rides on the field
 /// editor SwiftUI made rather than replacing it, and shows only in the window you type in.
 /// The mail body keeps the system cursor, tinted orange, because SwiftUI redraws its own there.
 @MainActor

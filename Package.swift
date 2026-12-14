@@ -3,10 +3,10 @@
 import PackageDescription
 
 let package = Package(
-    name: "Telex",
+    name: "Dart",
     platforms: [.macOS(.v15)],
     targets: [
-        .executableTarget(name: "Telex", path: "Sources/Telex"),
-        .testTarget(name: "TelexTests", dependencies: ["Telex"], path: "Tests"),
+        .executableTarget(name: "Dart", path: "Sources/Dart"),
+        .testTarget(name: "DartTests", dependencies: ["Dart"], path: "Tests"),
     ]
 )

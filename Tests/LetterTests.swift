@@ -1,5 +1,5 @@
 import XCTest
-@testable import Telex
+@testable import Dart
 
 final class LetterTests: XCTestCase {
     func testAddressesSplitOutsideQuotesAndFlagJunk() {

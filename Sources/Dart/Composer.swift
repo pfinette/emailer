@@ -201,7 +201,7 @@ private struct Files: View {
 }
 
 /// Readies every mail body on screen. A body takes text drags only, so a dropped file attaches instead of
-/// pasting its path, and it styles bold and italic as you type. Mail bodies are Telex's only editable text views.
+/// pasting its path, and it styles bold and italic as you type. Mail bodies are Dart's only editable text views.
 @MainActor private func prepareBodies() {
     func walk(_ v: NSView) {
         if let tv = v as? NSTextView, tv.isEditable, !tv.isFieldEditor {

@@ -16,7 +16,7 @@ final class Desk: ObservableObject {
 
     /// Opens the keys sheet, which the app delegate owns.
     var onKeys: (() -> Void)?
-    /// A cover over the views at launch and after ten minutes away, so opening Telex shows no mail.
+    /// A cover over the views at launch and after ten minutes away, so opening Dart shows no mail.
     /// Post's dot and esc lift it. Search and new mail work under it.
     @Published private(set) var covered: Bool
     private var awaySince: Date?
@@ -49,7 +49,7 @@ final class Desk: ObservableObject {
     /// Goes up on ";", so the open page expands every mail.
     @Published private(set) var expand = 0
 
-    let demo = ProcessInfo.processInfo.environment["TELEX_DEMO"] != nil
+    let demo = ProcessInfo.processInfo.environment["DART_DEMO"] != nil
     let book: Book
     private(set) var email = ""
     /// The account and its send-as addresses, lowercased: "me" in the list, "you" in a thread, never in reply all.
@@ -58,7 +58,7 @@ final class Desk: ObservableObject {
     private var aliases: [String: String] = [:]
     /// The thread whose remote images are showing, after I.
     @Published private(set) var images: String?
-    /// The thread H shows the other way round: text where Telex picked HTML, or HTML where it picked text.
+    /// The thread H shows the other way round: text where Dart picked HTML, or HTML where it picked text.
     @Published private(set) var flipped: String?
     /// The mail in the open thread that N and P landed on, and that R, A and F answer. Nil means the newest.
     @Published private(set) var picked: (thread: String, letter: String)?
@@ -93,13 +93,13 @@ final class Desk: ObservableObject {
 
     init() {
         delivered = UserDefaults.standard.object(forKey: "delivered") as? Date ?? Date()
-        covered = !demo || ProcessInfo.processInfo.environment["TELEX_DEMO"] == "cover"
+        covered = !demo || ProcessInfo.processInfo.environment["DART_DEMO"] == "cover"
         // Files opened in Quick Look live only until the next launch.
         try? FileManager.default.removeItem(at: Self.cache)
         book = Book(demo: demo)
         connect()
         book.load(ask: false)
-        // Only while Telex is in front. In the background it shows nothing, so it asks Gmail nothing.
+        // Only while Dart is in front. In the background it shows nothing, so it asks Gmail nothing.
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
             MainActor.assumeIsolated { [weak self] in if NSApp.isActive { self?.refresh() } }
         }
@@ -118,7 +118,7 @@ final class Desk: ObservableObject {
             mine = [email]
             phase = .ready
             // =loading stays on the first read.
-            if ProcessInfo.processInfo.environment["TELEX_DEMO"] == "loading" { return }
+            if ProcessInfo.processInfo.environment["DART_DEMO"] == "loading" { return }
             rows = Self.demoRows(Date())
             lists[.bulk] = [rows[4]]
             lists[.newsletter] = [rows[2]]
@@ -271,7 +271,7 @@ final class Desk: ObservableObject {
                 add("Save the files to Downloads", "⌘S") { $0.saveFiles() }
             }
             if t.letters.contains(where: { $0.html != nil && $0.text != nil }) {
-                add(flipped == t.id ? "Show as Telex chose" : "Show the other version, text or HTML", "H") { $0.toggleView() }
+                add(flipped == t.id ? "Show as Dart chose" : "Show the other version, text or HTML", "H") { $0.toggleView() }
             }
             if t.letters.count > 1 {
                 add("Next mail down the thread", "N") { $0.pick(1) }
@@ -427,7 +427,7 @@ final class Desk: ObservableObject {
         images = images == c.id ? nil : c.id
     }
 
-    /// H, for mail Telex shows the wrong way. Every other thread keeps Telex's choice.
+    /// H, for mail Dart shows the wrong way. Every other thread keeps Dart's choice.
     func toggleView() {
         guard mode != .list, let c = current else { return }
         flipped = flipped == c.id ? nil : c.id
@@ -715,7 +715,7 @@ final class Desk: ObservableObject {
         }
     }
 
-    private static let cache = FileManager.default.temporaryDirectory.appending(path: "telex-files")
+    private static let cache = FileManager.default.temporaryDirectory.appending(path: "dart-files")
 
     /// Writes the files to `dir` under names not yet taken there, or to the cache, one folder per message.
     private func fetch(_ list: [Attachment], into dir: URL?, then: @escaping @MainActor ([URL]) -> Void) {
@@ -782,7 +782,7 @@ final class Desk: ObservableObject {
         }
     }
 
-    /// TELEX_DEMO=1 shows these and talks to no one.
+    /// DART_DEMO=1 shows these and talks to no one.
     private static func demoRows(_ now: Date) -> [Conversation] {
         func letter(_ id: String, _ from: String, _ subject: String, _ ago: Double, unread: Bool = false, text: String? = nil, html: String? = nil) -> Letter {
             var l = Letter()
@@ -820,11 +820,11 @@ final class Desk: ObservableObject {
         ]
     }
 
-    /// For screenshots: TELEX_DEMO=read opens the first thread, =reply replies to it, =html opens the newsletter, =images with its images,
+    /// For screenshots: DART_DEMO=read opens the first thread, =reply replies to it, =html opens the newsletter, =images with its images,
     /// =forward forwards the first thread, =peek shows its file, =compose opens a new mail,
     /// =bulk and =empty open the quiet group.
     func demoStart() {
-        switch ProcessInfo.processInfo.environment["TELEX_DEMO"] {
+        switch ProcessInfo.processInfo.environment["DART_DEMO"] {
         case "read": open()
         case "html": select(2); open()
         case "images": select(2); open(); toggleImages()
@@ -866,7 +866,7 @@ func freeName(in dir: URL, _ name: String) -> URL {
     return url
 }
 
-/// Quick Look on Telex's own files.
+/// Quick Look on Dart's own files.
 @MainActor
 final class Peek: NSObject, QLPreviewPanelDataSource {
     static let shared = Peek()

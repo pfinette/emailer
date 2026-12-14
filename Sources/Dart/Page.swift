@@ -15,7 +15,7 @@ enum Page {
                 + "<span class=snip>\(e(l.snippet))</span><span class=when>\(e(when(l.at)))</span></summary>"
                 + "<div class=meta>\(e(recipients(l, me)))</div>"
                 + (l.attachments.isEmpty ? "" : "<div class=meta>Attachments: " + l.attachments.indices.map { i in
-                    "<a href=\"telex-file:\(e(l.id))/\(i)\">\(e(l.attachments[i].name))</a>"
+                    "<a href=\"dart-file:\(e(l.id))/\(i)\">\(e(l.attachments[i].name))</a>"
                 }.joined(separator: ", ") + "</div>")
                 + body(l, flip: flip) + "</details>"
         }
@@ -24,10 +24,10 @@ enum Page {
 
     /// Plain text reads best for mail people write, signature tables and all. Mail sent to a list shows its
     /// HTML, and so does mail whose text part is a stub of what the HTML says.
-    /// With `flip`, a mail that has both shows the one Telex didn't pick.
+    /// With `flip`, a mail that has both shows the one Dart didn't pick.
     private static func body(_ l: Letter, flip: Bool = false) -> String {
         if let t = l.text, (!l.bulk && !stub(t, of: l.html)) != (flip && l.html != nil) { return "<div class=text>\(text(t))</div>" }
-        // No allow-scripts: the frame runs nothing. Same origin lets Telex write the mail in and size the frame.
+        // No allow-scripts: the frame runs nothing. Same origin lets Dart write the mail in and size the frame.
         if let h = l.html, !blank(h) { return "<iframe sandbox=\"allow-same-origin allow-popups allow-popups-to-escape-sandbox\" data-mail=\"\(e(h))\"></iframe>" }
         return "<div class=\"text none\">\(l.attachments.isEmpty ? "No text." : "No text, only the files above.")</div>"
     }
@@ -104,7 +104,7 @@ enum Page {
 
     private static func e(_ s: String) -> String { Outgoing.escape(s) }
 
-    /// Run in Telex's own script world after each load. Writes each HTML mail into its frame, folds its quotes,
+    /// Run in Dart's own script world after each load. Writes each HTML mail into its frame, folds its quotes,
     /// and fits the frame to it. WebKit leaves srcdoc frames empty here, so the mail goes in this way.
     static let finish = """
     for (const f of document.querySelectorAll('iframe')) {
