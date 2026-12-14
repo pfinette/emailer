@@ -172,18 +172,19 @@ struct QuietScroller: NSViewRepresentable {
 struct Swipe: Shape {
     let seed: String
 
+    /// Broader and steadier than Dodo's: one confident pass, a slight tilt, edges that barely waver.
     func path(in rect: CGRect) -> Path {
         var r = Wobble(seed)
-        let a = rect.minX - 5 - r.in(0, 2), b = rect.maxX + 4 + r.in(0, 3)
-        let mid = rect.midY + 1, half: CGFloat = 10
-        let rise = r.in(-1.6, 1.6)
-        let steps = max(2, Int((b - a) / 18))
+        let a = rect.minX - 8 - r.in(0, 2), b = rect.maxX + 7 + r.in(0, 2)
+        let mid = rect.midY + 1, half: CGFloat = 12.5
+        let rise = r.in(-0.8, 0.8)
+        let steps = max(2, Int((b - a) / 40))
         func y(_ i: Int, _ edge: CGFloat) -> CGFloat {
-            mid + edge + rise * (CGFloat(i) / CGFloat(steps) - 0.5) + r.in(-1.2, 1.2)
+            mid + edge + rise * (CGFloat(i) / CGFloat(steps) - 0.5) + r.in(-0.35, 0.35)
         }
         var pts: [CGPoint] = []
         for i in 0...steps { pts.append(CGPoint(x: a + (b - a) * CGFloat(i) / CGFloat(steps) + (i == 0 ? r.in(2, 4) : 0), y: y(i, -half))) }
-        pts.append(CGPoint(x: b + r.in(1, 2.5), y: mid + rise / 2 + r.in(-2, 2)))
+        pts.append(CGPoint(x: b + r.in(1, 2), y: mid + rise / 2 + r.in(-1, 1)))
         for i in stride(from: steps, through: 0, by: -1) {
             pts.append(CGPoint(x: a + (b - a) * CGFloat(i) / CGFloat(steps) - (i == steps ? r.in(2, 5) : 0), y: y(i, half)))
         }

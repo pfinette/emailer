@@ -272,7 +272,8 @@ final class Desk: ObservableObject {
         // A reply to my own mail, from any of my addresses, goes to the people it went to.
         var skip = notMine()
         if l.labels.contains("SENT") { addresses(l.from).forEach { skip.insert($0.email.lowercased()) } }
-        let r: (to: [Address], cc: [Address]) = all ? replyAll(l, notMe: skip) : (replyOne(l, notMe: skip), [])
+        var r: (to: [Address], cc: [Address]) = all ? replyAll(l, notMe: skip) : (replyOne(l, notMe: skip), [])
+        if r.to.isEmpty { r.to = replyOne(l, notMe: skip) }
         guard !r.to.isEmpty else { return flash("No one to reply to") }
         book.load(ask: true)
         let d = Draft()

@@ -216,12 +216,14 @@ func replyAll(_ l: Letter, notMe: Set<String>) -> (to: [Address], cc: [Address])
     return to.isEmpty ? (cc, []) : (to, cc)
 }
 
-/// Reply: the sender, or Reply-To. To my own message, everyone it went to.
+/// Reply: the sender, or Reply-To. To my own message, everyone it went to. When that leaves no one,
+/// as with a test mail between two of my own addresses, the sender after all.
 func replyOne(_ l: Letter, notMe: Set<String>) -> [Address] {
-    let from = addresses(l.replyTo.isEmpty ? l.from : l.replyTo)
+    let from = addresses(l.replyTo.isEmpty ? l.from : l.replyTo).filter { !$0.email.isEmpty }
     let mine = from.allSatisfy { notMe.contains($0.email.lowercased()) }
     var seen = notMe
-    return (mine ? addresses(l.to) : from).filter { !$0.email.isEmpty && seen.insert($0.email.lowercased()).inserted }
+    let out = (mine ? addresses(l.to) : from).filter { !$0.email.isEmpty && seen.insert($0.email.lowercased()).inserted }
+    return out.isEmpty ? from : out
 }
 
 /// The addresses reply all never writes to: the account itself and each line of not-me.txt.

@@ -45,6 +45,9 @@ final class TelexTests: XCTestCase {
         var mine = letter("2", "Me <me@example.org>", at: 2)
         mine.to = "Marc <marc@example.com>, me@example.org"
         XCTAssertEqual(replyOne(mine, notMe: ["me@example.org"]).map(\.email), ["marc@example.com"])
+        var test = letter("3", "P <pfinette@outlook.com>", at: 3)
+        test.to = "pascal@finette.com"
+        XCTAssertEqual(replyOne(test, notMe: ["pfinette@outlook.com", "pascal@finette.com"]).map(\.email), ["pfinette@outlook.com"])
     }
 
     func testReplyQuotesInGmailsFormat() {
