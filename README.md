@@ -1,5 +1,7 @@
 # Post
 
+> I built Post for my own use. It has no releases, no support and no roadmap. Fork it freely.
+
 Post is a small macOS app that keeps you out of your inbox. Once an hour (or every 90 or 120 minutes) it checks Gmail for new unread inbox mail. When there is some, a dot appears on its posthorn in the menu bar. Click the dot and your mail client opens on the inbox. The rest of the time Post is a small posthorn and nothing else.
 
 ## Why
