@@ -27,7 +27,7 @@ iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/Post.icns"
 rm -rf "$ICONSET"
 cp assets/posthorn.svg "$APP/Contents/Resources/posthorn.svg"
 
-VERSION=0.7.0
+VERSION=0.8.0
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

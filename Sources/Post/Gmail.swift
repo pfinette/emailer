@@ -5,16 +5,7 @@ import Network
 import Security
 
 // Gmail over REST. OAuth for a desktop client with a loopback redirect and
-// PKCE, then: list unread inbox mail, read it in full, check it is still waiting,
-// trash or archive it, send, and mark a replied message read.
-
-struct Mail: Identifiable, Equatable, Sendable, Codable {
-    let id: String
-    let thread: String
-    let from: String
-    let subject: String
-    let at: Date
-}
+// PKCE, then: list unread inbox mail and check it is still waiting.
 
 enum Fail: Error {
     /// The refresh token is gone or revoked. Sign in again.
@@ -26,12 +17,6 @@ enum Paths {
     static let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/post")
     static let client = dir.appendingPathComponent("client.json")
     static let state = dir.appendingPathComponent("state.json")
-    /// Addresses reply all leaves out, one per line. Pascal edits it by hand.
-    static let notMe = dir.appendingPathComponent("not-me.txt")
-    /// The sign-off under every mail, as typed. Pascal edits it by hand.
-    static let signature = dir.appendingPathComponent("signature.txt")
-    /// Everyone Pascal has mailed, from Sent. Post rebuilds it if it goes missing.
-    static let recipients = dir.appendingPathComponent("recipients.json")
 
     /// Makes the folder if needed and keeps it owner-only, so no file in it is open to other users.
     static func ensure(_ folder: URL = dir) {
@@ -158,65 +143,17 @@ actor Gmail {
         return email
     }
 
-    /// Unread inbox mail that arrived in [after, before), in full, newest first, minus the ids in `skip`.
-    /// Also returns every id the search listed, so the next round can skip them.
-    func unread(after: Date, before: Date, skip: Set<String>) async throws -> (letters: [Letter], listed: Set<String>) {
-        try await search("in:inbox is:unread after:\(Int(after.timeIntervalSince1970)) before:\(Int(before.timeIntervalSince1970))", skip: skip)
-    }
-
-    /// Mail matching the Gmail query `q`, in full, newest first, minus the ids in `skip`, plus every id listed.
-    func search(_ q: String, skip: Set<String> = []) async throws -> (letters: [Letter], listed: Set<String>) {
-        _ = try await me()
+    /// Ids of unread inbox mail that arrived in [after, before), newest first.
+    func unread(after: Date, before: Date) async throws -> [String] {
         struct Ref: Decodable { let id: String }
         struct List: Decodable { let messages: [Ref]? }
         // shortcut: one page of 100, enough for an hour of mail; page through if a round ever tops it.
+        let q = "in:inbox is:unread after:\(Int(after.timeIntervalSince1970)) before:\(Int(before.timeIntervalSince1970))"
         let list: List = try await get("/messages", [.init(name: "q", value: q), .init(name: "maxResults", value: "100")])
-
-        let listed = Set((list.messages ?? []).map(\.id))
-
-        // Read eight at a time. Gmail allows about 50 reads a second per user. Reading in full here
-        // means opening a message later never waits on the network.
-        _ = try await token()
-        var refs = (list.messages ?? []).filter { !skip.contains($0.id) }.makeIterator()
-        let letters = try await withThrowingTaskGroup(of: Letter.self) { group in
-            for _ in 0..<8 {
-                guard let ref = refs.next() else { break }
-                group.addTask { try await self.letter(ref.id) }
-            }
-            var out: [Letter] = []
-            while let l = try await group.next() {
-                out.append(l)
-                if let ref = refs.next() { group.addTask { try await self.letter(ref.id) } }
-            }
-            return out
-        }
-        return (letters.sorted { $0.at > $1.at }, listed)
+        return (list.messages ?? []).map(\.id)
     }
 
-    func letter(_ id: String) async throws -> Letter {
-        let m: GmailMessage = try await get("/messages/\(id)", [.init(name: "format", value: "full")])
-        return Letter(m)
-    }
-
-    /// Send a raw RFC 5322 message. A reply names its thread so Gmail files it there.
-    func send(_ raw: String, thread: String?) async throws {
-        struct Send: Encodable { let raw: String; let threadId: String? }
-        try await postJSON("/messages/send", Send(raw: base64url(Data(raw.utf8)), threadId: thread))
-    }
-
-    /// Clear UNREAD and leave the message in the inbox.
-    func markRead(_ id: String) async throws {
-        struct Modify: Encodable { let removeLabelIds: [String] }
-        try await postJSON("/messages/\(id)/modify", Modify(removeLabelIds: ["UNREAD"]))
-    }
-
-    /// Mark read and take out of the inbox, so the archive holds no unread mail.
-    func archive(_ id: String) async throws {
-        struct Modify: Encodable { let removeLabelIds: [String] }
-        try await postJSON("/messages/\(id)/modify", Modify(removeLabelIds: ["INBOX", "UNREAD"]))
-    }
-
-    /// The ids from `ids` that are still unread in the inbox. Mail read, archived or deleted elsewhere drops out.
+    /// The ids still unread in the inbox. Mail read in Telex or Gmail drops out, and so does the dot.
     func stillUnread(_ ids: [String]) async throws -> Set<String> {
         _ = try await token()
         var refs = ids.makeIterator()
@@ -246,11 +183,6 @@ actor Gmail {
         }
     }
 
-    /// Move one message to Trash, where Gmail keeps it for 30 days.
-    func trash(_ id: String) async throws {
-        try await postJSON("/messages/\(id)/trash", [String: String]())
-    }
-
     private func token() async throws -> String {
         if let a = access, Date() < a.until { return a.token }
         struct Access: Decodable { let access_token: String; let expires_in: Double? }
@@ -268,20 +200,6 @@ actor Gmail {
         }
         access = (a.access_token, Date().addingTimeInterval((a.expires_in ?? 3600) - 60))
         return a.access_token
-    }
-
-    private func postJSON<T: Encodable>(_ path: String, _ body: T) async throws {
-        var req = URLRequest(url: URL(string: Self.api + path)!)
-        req.httpMethod = "POST"
-        req.setValue("Bearer \(try await token())", forHTTPHeaderField: "Authorization")
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try JSONEncoder().encode(body)
-        do {
-            _ = try await Self.send(req)
-        } catch Status.code(401, let b) {
-            access = nil
-            throw Status.code(401, b)
-        }
     }
 
     private func get<T: Decodable>(_ path: String, _ query: [URLQueryItem]) async throws -> T {
@@ -327,65 +245,6 @@ actor Gmail {
             throw Status.code(code, String(body.prefix(300)))
         }
         return data
-    }
-}
-
-// MARK: Sent, for the recipient index
-
-extension Gmail: SentSource {
-    func historyNow() async throws -> String {
-        struct Profile: Decodable { let historyId: String }
-        let p: Profile = try await get("/profile", [])
-        return p.historyId
-    }
-
-    func sentPage(after: Date?, page: String?) async throws -> (ids: [String], next: String?) {
-        struct Ref: Decodable { let id: String }
-        struct List: Decodable { let messages: [Ref]?; let nextPageToken: String? }
-        var q = [URLQueryItem(name: "labelIds", value: "SENT"), .init(name: "maxResults", value: "500")]
-        if let after { q.append(.init(name: "q", value: "after:\(Int(after.timeIntervalSince1970))")) }
-        if let page { q.append(.init(name: "pageToken", value: page)) }
-        let l: List = try await get("/messages", q)
-        return ((l.messages ?? []).map(\.id), l.nextPageToken)
-    }
-
-    func sentMessage(_ id: String) async throws -> SentMessage? {
-        let q: [URLQueryItem] = [.init(name: "format", value: "metadata")]
-            + ["To", "Cc", "Bcc"].map { .init(name: "metadataHeaders", value: $0) }
-        do {
-            let m: GmailMessage = try await get("/messages/\(id)", q)
-            let at = Date(timeIntervalSince1970: (Double(m.internalDate ?? "") ?? 0) / 1000)
-            return SentMessage(at: at, headers: (m.payload?.headers ?? []).map(\.value))
-        } catch Status.code(404, _) {
-            return nil
-        }
-    }
-
-    func sentSince(_ history: String, page: String?) async throws -> (ids: [String], next: String?, history: String) {
-        struct Message: Decodable { let id: String; let labelIds: [String]? }
-        struct Added: Decodable { let message: Message; let labelIds: [String]? }
-        struct Record: Decodable { let messagesAdded: [Added]?; let labelsAdded: [Added]? }
-        struct Page: Decodable { let history: [Record]?; let nextPageToken: String?; let historyId: String }
-        var q: [URLQueryItem] = [
-            .init(name: "startHistoryId", value: history),
-            .init(name: "labelId", value: "SENT"),
-            .init(name: "historyTypes", value: "messageAdded"),
-            .init(name: "historyTypes", value: "labelAdded"),
-            .init(name: "maxResults", value: "500"),
-        ]
-        if let page { q.append(.init(name: "pageToken", value: page)) }
-        let p: Page
-        do {
-            p = try await get("/history", q)
-        } catch Status.code(404, _) {
-            throw SentError.historyExpired
-        }
-        // A new sent message, or one that became sent (a draft goes out).
-        let ids = (p.history ?? []).flatMap { r in
-            (r.messagesAdded ?? []).filter { $0.message.labelIds?.contains("SENT") ?? false }.map(\.message.id)
-                + (r.labelsAdded ?? []).filter { $0.labelIds?.contains("SENT") ?? false }.map(\.message.id)
-        }
-        return (ids, p.nextPageToken, p.historyId)
     }
 }
 
@@ -453,16 +312,6 @@ private final class Loopback: @unchecked Sendable {
         listener.cancel()
         c.resume(with: r.map { ($0, redirect) })
     }
-}
-
-/// The display name from a From header, or the address when there is none.
-func senderName(_ from: String) -> String {
-    let from = from.trimmingCharacters(in: .whitespaces)
-    if let lt = from.firstIndex(of: "<") {
-        let name = from[..<lt].trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "\"")).trimmingCharacters(in: .whitespaces)
-        if !name.isEmpty { return name }
-    }
-    return from.trimmingCharacters(in: CharacterSet(charactersIn: "<>"))
 }
 
 private let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
