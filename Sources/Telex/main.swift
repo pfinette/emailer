@@ -11,6 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var window: NSWindow!
     /// The new mail window, while there is a new mail.
     private var composer: NSWindow?
+    /// When g was pressed, for g i, g s and the other views.
+    private var gAt: Date?
     private var watch: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -128,7 +130,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         guard NSApp.keyWindow === window, d.phase == .ready else { return false }
         if cmd, e.chars == "s", d.mode == .read { d.saveFiles(); return true }
+        if cmd, e.chars == "r", e.flags.isDisjoint(with: [.shift, .option, .control]) { d.deliverNow(); return true }
+        if cmd, e.code == 51 { d.trashAll(); return true }
         guard e.flags.isDisjoint(with: [.command, .control, .option]) else { return false }
+        if let t = gAt {
+            gAt = nil
+            if Date().timeIntervalSince(t) < 1.5, let b = Box.allCases.first(where: { $0.key == e.chars }) { d.go(b); return true }
+        }
         let list = d.mode == .list
         switch (e.code, e.chars) {
         // In a thread the arrows and Space scroll it; j and k step to the next and previous thread.
@@ -148,6 +156,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case (_, "a"): d.open(); d.startReply(all: true)
         case (_, ";"): d.expandAll()
         case (_, "f"): d.open(); d.startForward()
+        case (_, "g"): gAt = Date()
+        case (_, "m"): d.act(.inbox)
         case (_, "c"): d.newMail(); composer?.makeKeyAndOrderFront(nil)
         case (49, _) where !list && !d.files.isEmpty: d.peek()
         case (_, "i"): d.toggleImages()

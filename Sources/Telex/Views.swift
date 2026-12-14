@@ -61,12 +61,18 @@ private struct Screen: View {
             Message(head: "Finish in your browser", sentence: "Telex waits five minutes for Google's consent screen.")
         case .ready where d.mode != .list && d.current != nil:
             ThreadView(d: d)
-        case .ready where d.rows.isEmpty:
-            d.loaded ? Message(head: "Nothing in the inbox", sentence: "Post says when new mail arrives.") : nil
         case .ready:
             VStack(spacing: 0) {
-                Headline(text: "Inbox")
-                Rows(d: d)
+                ViewMenu(d: d)
+                if !d.rows.isEmpty {
+                    Rows(d: d)
+                } else if d.loaded {
+                    Text(empty).font(Theme.sans(15)).foregroundStyle(Theme.soft).offset(y: Theme.drop(15))
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Theme.margin).padding(.top, 18)
+                    Spacer(minLength: 0)
+                } else {
+                    Spacer(minLength: 0)
+                }
             }
         }
     }
@@ -84,6 +90,38 @@ private struct Message: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension Screen {
+    private var empty: String {
+        switch d.box {
+        case .inbox: "Nothing here. Post says when new mail arrives."
+        case _ where d.box.gated: "Nothing delivered. The next delivery is at \(when(Delivery.next(Date()))), and ⌘R delivers now."
+        default: "Nothing here."
+        }
+    }
+}
+
+/// The headline names the view and opens the others. The quiet group sits apart, without counts,
+/// and a gated view says when it was last delivered.
+private struct ViewMenu: View {
+    @ObservedObject var d: Desk
+
+    var body: some View {
+        Menu {
+            ForEach(Box.allCases, id: \.self) { b in
+                Button("\(b.title)    G \(b.key.uppercased())") { d.go(b) }
+                if b == .inbox { Divider() }
+            }
+        } label: {
+            Headline(text: d.box.title, side: d.box.gated ? "Delivered \(when(d.delivered))" : "")
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .accessibilityLabel("\(d.box.title), choose another view")
     }
 }
 
@@ -282,12 +320,14 @@ private struct Footer: View {
         HStack(spacing: 16) {
             if d.phase == .ready, let c = d.current {
                 if d.mode == .read { Hint(key: "U", label: "Back") { d.back() } } else { Hint(key: "↵", label: "Open") { d.open() } }
-                Hint(key: "E", label: "Archive") { d.act(.archive) }.help("Mark read and archive")
+                Hint(key: "E", label: d.box == .inbox ? "Archive" : d.box == .starred ? "Unstar" : "Remove") { d.act(.archive) }
+                    .help(d.box == .inbox ? "Mark read and archive" : "Mark read and take it out of \(d.box.title)")
                 Hint(key: "#", label: "Trash") { d.act(.trash) }
                 Hint(key: "S", label: c.starred ? "Unstar" : "Star") { d.act(.star) }
                 if d.mode == .read {
                     ViewThatFits {
                         HStack(spacing: 16) {
+                            if d.box != .inbox { Hint(key: "M", label: "Inbox") { d.act(.inbox) }.help("Move to the inbox") }
                             Hint(key: "⇧U", label: "Unread") { d.act(.unread) }
                             if c.letters.contains(where: { $0.html != nil }) {
                                 Hint(key: "I", label: d.images == c.id ? "No images" : "Images") { d.toggleImages() }
@@ -306,7 +346,9 @@ private struct Footer: View {
                     Hint(key: "F", label: "Forward") { d.startForward() }
                 } else if d.mode == .list {
                     Hint(key: "Z", label: "Undo") { d.undo() }
-                    Hint(key: "C", label: "Compose") { d.newMail() }
+                    if d.box == .inbox { Hint(key: "C", label: "Compose") { d.newMail() } }
+                    if d.box.gated { Hint(key: "⌘R", label: "Deliver") { d.deliverNow() }.help("Deliver bulk, newsletter and spam-ish now") }
+                    if d.box != .inbox, !d.rows.isEmpty { Hint(key: "⌘⌫", label: "Trash all") { d.trashAll() } }
                 }
             }
         }

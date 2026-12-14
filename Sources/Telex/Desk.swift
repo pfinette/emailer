@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 // screen, the reply being written, and what Z can undo. Every action changes the
 // screen at once and tells Gmail after. A failed call puts things back.
 
-enum Act { case archive, trash, star, unread }
+enum Act { case archive, trash, star, unread, inbox }
 
 @MainActor
 final class Desk: ObservableObject {
@@ -15,6 +15,10 @@ final class Desk: ObservableObject {
     enum Mode { case list, read, reply }
 
     @Published private(set) var phase = Phase.starting
+    /// The view on screen: the inbox, or one of the quiet group.
+    @Published private(set) var box = Box.inbox
+    /// The last delivery for bulk, newsletter and spam-ish. They show mail up to this moment.
+    @Published private(set) var delivered: Date
     @Published private(set) var rows: [Conversation] = []
     @Published private(set) var sel = 0
     @Published private(set) var mode = Mode.list
@@ -39,18 +43,27 @@ final class Desk: ObservableObject {
     /// The thread whose remote images are showing, after I.
     @Published private(set) var images: String?
     private var gmail: Gmail?
-    private var undos: [(act: Act, c: Conversation, at: Int)] = []
+    private var undos: [(act: Act, label: String, items: [(c: Conversation, at: Int)])] = []
+    /// The other views' rows, kept while you're elsewhere, and every thread read so far, so an unchanged one is never read twice.
+    private var lists: [Box: [Conversation]] = [:]
+    private var seen: [String: Conversation] = [:]
+    private var listed: Set<Box> = []
+    private var labelIDs: [String: String] = [:]
+    /// The label the view stands for. A view that hasn't loaded yet has no rows to act on.
+    private var boxLabel: String { box.system ?? labelIDs[box.rawValue] ?? "" }
     /// Calls to Gmail not yet answered, and a count of every one started. A refresh that
     /// overlaps a write is dropped, so it can't put back what you just archived.
     private var writing = 0
     private var writes = 0
     private var refreshing = false
+    private var again = false
     private var timer: Timer?
 
     var current: Conversation? { rows.indices.contains(sel) ? rows[sel] : nil }
     var people: [Person] { book.people }
 
     init() {
+        delivered = UserDefaults.standard.object(forKey: "delivered") as? Date ?? Date()
         // Files opened in Quick Look live only until the next launch.
         try? FileManager.default.removeItem(at: Self.cache)
         book = Book(demo: demo)
@@ -72,6 +85,9 @@ final class Desk: ObservableObject {
             mine = [email]
             phase = .ready
             rows = Self.demoRows(Date())
+            lists[.bulk] = [rows[4]]
+            lists[.newsletter] = [rows[2]]
+            listed = [.inbox, .bulk, .newsletter, .starred, .spamish, .rescued]
             loaded = true
         } else if let client = OAuthClient.load() {
             gmail = Gmail.stored(client)
@@ -98,28 +114,70 @@ final class Desk: ObservableObject {
         }
     }
 
-    // MARK: Inbox
+    // MARK: Views
 
-    /// Lists the inbox and reads only the threads that changed since last time.
+    /// g i, g s, g b, g n, g p and g r, or the headline's menu. Z's history stays with the view it was made in.
+    func go(_ b: Box) {
+        guard mode != .reply, b != box else { return }
+        lists[box] = rows
+        box = b
+        rows = lists[b] ?? []
+        sel = 0
+        mode = .list
+        loaded = listed.contains(b)
+        // shortcut: undo forgets on a switch, since its rows belong to the view left; keep one stack per view if that bites.
+        undos = []
+        refresh()
+    }
+
+    /// ⌘R delivers bulk, newsletter and spam-ish now, as a scheduled delivery would.
+    func deliverNow() {
+        guard mode != .reply else { return }
+        setDelivered(Date())
+        flash("Delivered")
+        refresh()
+    }
+
+    private func setDelivered(_ d: Date) {
+        delivered = d
+        if !demo { UserDefaults.standard.set(d, forKey: "delivered") }
+    }
+
+    // MARK: Reading the view
+
+    /// Lists the view and reads only the threads that changed since last time. A gated view shows mail
+    /// up to the last delivery.
     func refresh() {
-        guard phase == .ready, let gmail, !refreshing else { return }
+        let due = Delivery.cutoff(delivered, now: Date())
+        if due != delivered { setDelivered(due) }
+        guard phase == .ready, let gmail else { return }
+        // A view switched to mid-read gets its own read once this one ends.
+        guard !refreshing else { return again = true }
         refreshing = true
-        let started = writes
+        let started = writes, b = box
         Task {
-            defer { refreshing = false }
+            defer {
+                refreshing = false
+                if again { again = false; refresh() }
+            }
             do {
                 email = try await gmail.me()
                 if aliases.isEmpty {
                     aliases = (try? await gmail.addresses()) ?? [email.lowercased(): ""]
                     mine = Set(aliases.keys)
                 }
-                let list = try await gmail.inbox()
-                let known = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-                let fresh = try await gmail.threads(list.filter { known[$0.id]?.history != $0.history }.map(\.id))
+                if b.system == nil, labelIDs[b.rawValue] == nil { labelIDs = try await gmail.labels() }
+                guard let label = b.system ?? labelIDs[b.rawValue] else { throw Fail.other("Gmail has no label named \(b.rawValue)") }
+                let list = try await gmail.list(label)
+                for c in rows { seen[c.id] = c }
+                let fresh = try await gmail.threads(list.filter { seen[$0.id]?.history != $0.history }.map(\.id))
+                for c in fresh { seen[c.id] = c }
                 guard writing == 0, started == writes else { return retry() }
-                let all = known.merging(fresh.map { ($0.id, $0) }) { _, new in new }
-                var next = list.compactMap { all[$0.id] }
-                // The open thread stays while you're in it, even when it left the inbox elsewhere.
+                var next = list.compactMap { seen[$0.id] }
+                if b.gated { next = next.filter { $0.at <= delivered } }
+                listed.insert(b)
+                guard b == box else { return lists[b] = next }
+                // The open thread stays while you're in it, even when it left the view elsewhere.
                 if mode != .list, let open = current, !next.contains(where: { $0.id == open.id }) {
                     next.insert(open, at: min(sel, next.count))
                 }
@@ -188,17 +246,24 @@ final class Desk: ObservableObject {
 
     // MARK: Acting
 
-    /// E, #, S and ⇧U. Archive and trash take the thread off the list and open the next one; both mark it read.
+    /// E, #, S, ⇧U and M. E takes the thread out of the view you're in: archive in the inbox, unstar in
+    /// Starred, the label elsewhere. M moves it to the inbox. Leaving the list opens the next thread,
+    /// and E and # mark it read.
     func act(_ a: Act) {
-        guard let c = current, mode != .reply else { return }
-        let i = sel
-        undos.append((a, c, i))
+        guard let c = current, mode != .reply, a != .inbox || box != .inbox else { return }
+        let i = sel, label = boxLabel
+        undos.append((a, label, [(c, i)]))
         switch a {
-        case .archive, .trash:
+        case .archive, .trash,
+             .inbox where box != .starred:
             rows.remove(at: i)
             sel = min(i, max(rows.count - 1, 0))
             if rows.isEmpty { mode = .list } else if mode == .read { markRead() }
-            flash(a == .archive ? "Archived. Z undoes it." : "Trashed. Z undoes it.")
+            flash(a == .archive ? (box == .inbox ? "Archived" : box == .starred ? "Unstarred" : "Removed from \(box.title)") + ". Z undoes it."
+                  : a == .trash ? "Trashed. Z undoes it." : "Moved to the inbox. Z undoes it.")
+        case .inbox:
+            rows[i].label("INBOX", true)
+            flash("Also in the inbox now. Z undoes it.")
         case .star:
             rows[i].label("STARRED", !c.starred)
         case .unread:
@@ -206,40 +271,63 @@ final class Desk: ObservableObject {
             mode = .list
         }
         let failed = switch a {
-        case .archive: "Not archived"
+        case .archive: "Not done"
         case .trash: "Not trashed"
         case .star: "Star not changed"
         case .unread: "Not marked unread"
+        case .inbox: "Not moved"
         }
+        let own = box.system == nil
         write(failed, putBack: (c, i)) { g in
             switch a {
-            case .archive: try await g.modify(c.id, remove: ["INBOX", "UNREAD"])
+            case .archive: try await g.modify(c.id, remove: [label, "UNREAD"])
             case .trash:
                 try await g.modify(c.id, remove: ["UNREAD"])
                 try await g.trash(c.id)
             case .star: try await g.modify(c.id, add: c.starred ? [] : ["STARRED"], remove: c.starred ? ["STARRED"] : [])
             case .unread: try await g.modify(c.id, add: ["UNREAD"])
+            case .inbox: try await g.modify(c.id, add: ["INBOX"], remove: own ? [label] : [])
             }
         }
     }
 
-    /// Z puts back the last action, as far back as this session goes.
+    /// ⌘⌫ in a label view trashes everything it shows. Mail held for the next delivery stays.
+    func trashAll() {
+        guard box != .inbox, mode == .list, !rows.isEmpty else { return }
+        let items = rows.enumerated().map { ($0.element, $0.offset) }
+        undos.append((.trash, boxLabel, items))
+        rows = []
+        sel = 0
+        flash("Trashed all \(items.count). Z undoes it.")
+        write("Not all trashed") { g in
+            for (c, _) in items {
+                try await g.modify(c.id, remove: ["UNREAD"])
+                try await g.trash(c.id)
+            }
+        }
+    }
+
+    /// Z puts back the last action in this view, as far back as this session goes.
     func undo() {
         guard mode != .reply else { return }
         guard let u = undos.popLast() else { return flash("Nothing to undo") }
-        let (a, c, i) = u
-        put(c, at: i)
-        sel = rows.firstIndex { $0.id == c.id } ?? sel
+        let (a, label, items) = u
+        for (c, i) in items { put(c, at: i) }
+        if let first = items.first { sel = rows.firstIndex { $0.id == first.c.id } ?? sel }
         flash("Undone")
-        let back = c.unread ? ["INBOX", "UNREAD"] : ["INBOX"]
+        let own = box.system == nil
         write("Not undone") { g in
-            switch a {
-            case .archive: try await g.modify(c.id, add: back)
-            case .trash:
-                try await g.trash(c.id, undo: true)
-                try await g.modify(c.id, add: back)
-            case .star: try await g.modify(c.id, add: c.starred ? ["STARRED"] : [], remove: c.starred ? [] : ["STARRED"])
-            case .unread: if !c.unread { try await g.modify(c.id, remove: ["UNREAD"]) }
+            for (c, _) in items {
+                let back = c.unread ? [label, "UNREAD"] : [label]
+                switch a {
+                case .archive: try await g.modify(c.id, add: back)
+                case .trash:
+                    try await g.trash(c.id, undo: true)
+                    try await g.modify(c.id, add: back)
+                case .star: try await g.modify(c.id, add: c.starred ? ["STARRED"] : [], remove: c.starred ? [] : ["STARRED"])
+                case .unread: if !c.unread { try await g.modify(c.id, remove: ["UNREAD"]) }
+                case .inbox: try await g.modify(c.id, add: own ? [label] : [], remove: ["INBOX"])
+                }
             }
         }
     }
@@ -513,7 +601,8 @@ final class Desk: ObservableObject {
     }
 
     /// For screenshots: TELEX_DEMO=read opens the first thread, =reply replies to it, =html opens the newsletter, =images with its images,
-    /// =forward forwards the first thread, =peek shows its file, =compose opens a new mail.
+    /// =forward forwards the first thread, =peek shows its file, =compose opens a new mail,
+    /// =bulk and =empty open the quiet group.
     func demoStart() {
         switch ProcessInfo.processInfo.environment["TELEX_DEMO"] {
         case "read": open()
@@ -522,6 +611,8 @@ final class Desk: ObservableObject {
         case "reply": open(); startReply(all: true); reply?.body = "Perfect, see you on **Thursday**.\n\n- Marc, please send me the list too."
         case "forward": open(); startForward()
         case "peek": open(); peek()
+        case "bulk": go(.bulk)
+        case "empty": go(.spamish)
         case "compose": newMail(); compose?.to = "Lena Hoffmann <lena.hoffmann@esade.edu>"; compose?.subject = "Slides for Thursday"
             compose?.body = "Hi Lena,\n\nThe slides are attached. Two things:\n\n1. The room needs a second screen\n2. Lunch for 42\n  - vegetarian options\n\nPascal"
             compose?.files = [Attachment(name: "outlearn-esade.key", type: "application/octet-stream", data: Data(count: 1_200_000))]

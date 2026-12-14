@@ -223,4 +223,20 @@ final class TelexTests: XCTestCase {
         l.attachments = [Attachment(name: "a.pdf", type: "application/pdf")]
         XCTAssertTrue(Page.html(Conversation(id: "t", history: "1", letters: [l]), me: []).contains("No text, only the files above."))
     }
+
+    func testDeliveriesTakeEverythingUpToTheFirstLookAfterEachSlot() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "America/Denver")!
+        func at(_ d: Int, _ h: Int, _ m: Int) -> Date { cal.date(from: DateComponents(year: 2026, month: 12, day: d, hour: h, minute: m))! }
+        // Last delivered yesterday at 16:20; opening at 7:10 delivers up to 7:10.
+        XCTAssertEqual(Delivery.cutoff(at(13, 16, 20), now: at(14, 7, 10), cal), at(14, 7, 10))
+        // Later looks before 11:00 keep 7:10.
+        XCTAssertEqual(Delivery.cutoff(at(14, 7, 10), now: at(14, 10, 59), cal), at(14, 7, 10))
+        // The first look after 11:00 delivers again.
+        XCTAssertEqual(Delivery.cutoff(at(14, 7, 10), now: at(14, 11, 0), cal), at(14, 11, 0))
+        // Past midnight, the last slot is yesterday's 16:00.
+        XCTAssertEqual(Delivery.cutoff(at(13, 16, 30), now: at(14, 2, 0), cal), at(13, 16, 30))
+        XCTAssertEqual(Delivery.next(at(14, 16, 1), cal), at(15, 5, 30))
+        XCTAssertEqual(Delivery.cutoff(nil, now: at(14, 9, 0), cal), at(14, 9, 0))
+    }
 }

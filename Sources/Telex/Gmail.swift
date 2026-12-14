@@ -152,12 +152,21 @@ actor Gmail {
     }
 
     /// The inbox's threads, newest first, with the history id that changes whenever a thread does.
-    func inbox() async throws -> [(id: String, history: String)] {
+    /// A label's threads, newest first.
+    func list(_ label: String) async throws -> [(id: String, history: String)] {
         struct Ref: Decodable { let id: String; let historyId: String }
         struct List: Decodable { let threads: [Ref]? }
-        // shortcut: one page of 100 threads; page through if the inbox ever holds more.
-        let l: List = try await get("/threads", [.init(name: "labelIds", value: "INBOX"), .init(name: "maxResults", value: "100")])
+        // shortcut: one page of 100 threads; page through if a view ever holds more.
+        let l: List = try await get("/threads", [.init(name: "labelIds", value: label), .init(name: "maxResults", value: "100")])
         return (l.threads ?? []).map { ($0.id, $0.historyId) }
+    }
+
+    /// Label ids by lowercased name.
+    func labels() async throws -> [String: String] {
+        struct Label: Decodable { let id: String; let name: String }
+        struct List: Decodable { let labels: [Label]? }
+        let l: List = try await get("/labels", [])
+        return Dictionary((l.labels ?? []).map { ($0.name.lowercased(), $0.id) }, uniquingKeysWith: { a, _ in a })
     }
 
     /// Reads threads eight at a time. Gmail allows about 50 reads a second per user.
