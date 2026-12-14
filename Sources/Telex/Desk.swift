@@ -19,6 +19,15 @@ final class Desk: ObservableObject {
     @Published private(set) var box = Box.inbox
     /// The last delivery for bulk, newsletter and spam-ish. They show mail up to this moment.
     @Published private(set) var delivered: Date
+    /// The Gmail search on screen in place of the view, and its headline.
+    @Published private(set) var search: String?
+    @Published private(set) var searchTitle = ""
+    /// The ⌘K palette's text while it's open. With `finding`, it only searches Gmail, as / opens it.
+    @Published var palette: String?
+    @Published var paletteSel = 0
+    @Published private(set) var finding = false
+    /// Sign-in mail opens its newest thread as soon as it arrives.
+    private var openFound = false
     @Published private(set) var rows: [Conversation] = []
     @Published private(set) var sel = 0
     @Published private(set) var mode = Mode.list
@@ -50,7 +59,9 @@ final class Desk: ObservableObject {
     private var listed: Set<Box> = []
     private var labelIDs: [String: String] = [:]
     /// The label the view stands for. A view that hasn't loaded yet has no rows to act on.
-    private var boxLabel: String { box.system ?? labelIDs[box.rawValue] ?? "" }
+    private var boxLabel: String { search != nil ? "INBOX" : box.system ?? labelIDs[box.rawValue] ?? "" }
+    /// Where E archives: the inbox, and search, whose results can sit anywhere.
+    var archives: Bool { search != nil || box == .inbox }
     /// Calls to Gmail not yet answered, and a count of every one started. A refresh that
     /// overlaps a write is dropped, so it can't put back what you just archived.
     private var writing = 0
@@ -120,8 +131,9 @@ final class Desk: ObservableObject {
 
     /// g i, g s, g b, g n, g p and g r, or the headline's menu. Z's history stays with the view it was made in.
     func go(_ b: Box) {
-        guard mode != .reply, b != box else { return }
-        lists[box] = rows
+        guard mode != .reply, b != box || search != nil else { return }
+        if search == nil { lists[box] = rows }
+        search = nil
         box = b
         rows = lists[b] ?? []
         sel = 0
@@ -130,6 +142,122 @@ final class Desk: ObservableObject {
         // shortcut: undo forgets on a switch, since its rows belong to the view left; keep one stack per view if that bites.
         undos = []
         refresh()
+    }
+
+    // MARK: Search
+
+    /// Shows what a Gmail search finds in place of the view. Esc or U goes back to the view.
+    func find(_ q: String, title: String? = nil, open: Bool = false) {
+        let q = q.trimmingCharacters(in: .whitespaces)
+        guard mode != .reply, !q.isEmpty else { return }
+        if search == nil { lists[box] = rows }
+        search = q
+        searchTitle = title ?? q
+        rows = []
+        sel = 0
+        mode = .list
+        undos = []
+        openFound = open
+        if demo {
+            let words = q.lowercased().split(separator: " ")
+            show(Self.demoRows(Date()).filter { c in words.allSatisfy { w in "\(c.subject) \(c.letters.map(\.from))".lowercased().contains(w) } })
+            loaded = true
+            if open, !rows.isEmpty { self.open() }
+            return
+        }
+        loaded = false
+        refresh()
+    }
+
+    func endSearch() {
+        guard search != nil, mode == .list else { return }
+        search = nil
+        rows = lists[box] ?? []
+        sel = 0
+        loaded = listed.contains(box)
+        undos = []
+        refresh()
+    }
+
+    /// ⌘L finds sign-in mail from the last half hour, wherever a filter put it, and opens the newest.
+    func signInMail() {
+        let since = Int(Date().timeIntervalSince1970) - 1800
+        find("after:\(since) -in:sent {subject:code subject:verification subject:verify subject:\"sign in\" subject:\"sign-in\" subject:signin subject:\"log in\" subject:login subject:passcode subject:\"one-time\" subject:otp subject:\"magic link\"}",
+             title: "Sign-in mail", open: true)
+    }
+
+    // MARK: Palette
+
+    struct Command: Identifiable {
+        let title: String
+        let key: String
+        let run: @MainActor () -> Void
+        var id: String { title }
+    }
+
+    func openPalette(find: Bool = false) {
+        guard phase == .ready, mode != .reply else { return }
+        finding = find
+        paletteSel = 0
+        palette = ""
+    }
+
+    func closePalette() { palette = nil }
+
+    /// The commands that fit what's on screen, filtered by what's typed. Typed text can always go to Gmail as a search.
+    var paletteItems: [Command] {
+        let text = (palette ?? "").trimmingCharacters(in: .whitespaces)
+        let searchRow = Command(title: "Search Gmail for “\(text)”", key: "↵") { [weak self] in self?.find(text) }
+        if finding { return text.isEmpty ? [] : [searchRow] }
+        let hits = commands.filter { Self.matches($0.title, text) }
+        return text.isEmpty ? hits : hits + [searchRow]
+    }
+
+    /// Each typed word starts a word of the title, so "r" finds Reply, not Forward.
+    nonisolated static func matches(_ title: String, _ typed: String) -> Bool {
+        let words = title.lowercased().split { !$0.isLetter && !$0.isNumber }
+        return typed.lowercased().split(separator: " ").allSatisfy { w in words.contains { $0.hasPrefix(w) } }
+    }
+
+    func runPalette(_ i: Int? = nil) {
+        let items = paletteItems
+        let i = i ?? paletteSel
+        guard items.indices.contains(i) else { return }
+        palette = nil
+        items[i].run()
+    }
+
+    private var commands: [Command] {
+        var c: [Command] = []
+        func add(_ title: String, _ key: String, _ run: @escaping @MainActor (Desk) -> Void) {
+            c.append(Command(title: title, key: key) { [weak self] in if let self { run(self) } })
+        }
+        if let t = current, mode == .read || !rows.isEmpty {
+            add("Reply", "R") { $0.open(); $0.startReply(all: false) }
+            add("Reply all", "A") { $0.open(); $0.startReply(all: true) }
+            add("Forward", "F") { $0.open(); $0.startForward() }
+            add(archives ? "Archive" : box == .starred ? "Unstar" : "Remove from \(box.title)", "E") { $0.act(.archive) }
+            add("Trash", "#") { $0.act(.trash) }
+            add(t.starred ? "Unstar" : "Star", "S") { $0.act(.star) }
+            add("Mark unread", "⇧U") { $0.act(.unread) }
+            if box != .inbox || search != nil { add("Move to the inbox", "M") { $0.act(.inbox) } }
+        }
+        if mode == .read, let t = current {
+            if t.letters.contains(where: { $0.html != nil }) { add(images == t.id ? "Hide images" : "Load images", "I") { $0.toggleImages() } }
+            if !files.isEmpty {
+                add("Quick Look the files", "Space") { $0.peek() }
+                add("Save the files to Downloads", "⌘S") { $0.saveFiles() }
+            }
+            add("Expand every mail", ";") { $0.expandAll() }
+        }
+        add("Compose", "C") { $0.newMail() }
+        add("Search Gmail", "/") { $0.openPalette(find: true) }
+        add("Sign-in mail", "⌘L") { $0.signInMail() }
+        for b in Box.allCases where b != box || search != nil { add("Go to \(b.title)", "G \(b.key.uppercased())") { $0.go(b) } }
+        add("Deliver now", "⌘R") { $0.deliverNow() }
+        if mode == .list, !archives, !rows.isEmpty { add("Trash all in \(box.title)", "⌘⌫") { $0.trashAll() } }
+        add("Undo", "Z") { $0.undo() }
+        return c
     }
 
     /// ⌘R delivers bulk, newsletter and spam-ish now, as a scheduled delivery would.
@@ -156,7 +284,7 @@ final class Desk: ObservableObject {
         // A view switched to mid-read gets its own read once this one ends.
         guard !refreshing else { return again = true }
         refreshing = true
-        let started = writes, b = box
+        let started = writes, b = box, q = search
         Task {
             defer {
                 refreshing = false
@@ -168,17 +296,25 @@ final class Desk: ObservableObject {
                     aliases = (try? await gmail.addresses()) ?? [email.lowercased(): ""]
                     mine = Set(aliases.keys)
                 }
-                if b.system == nil, labelIDs[b.rawValue] == nil { labelIDs = try await gmail.labels() }
-                guard let label = b.system ?? labelIDs[b.rawValue] else { throw Fail.other("Gmail has no label named \(b.rawValue)") }
-                let list = try await gmail.list(label)
+                let list: [(id: String, history: String)]
+                if let q {
+                    list = try await gmail.list(q: q)
+                } else {
+                    if b.system == nil, labelIDs[b.rawValue] == nil { labelIDs = try await gmail.labels() }
+                    guard let label = b.system ?? labelIDs[b.rawValue] else { throw Fail.other("Gmail has no label named \(b.rawValue)") }
+                    list = try await gmail.list(label)
+                }
                 for c in rows { seen[c.id] = c }
                 let fresh = try await gmail.threads(list.filter { seen[$0.id]?.history != $0.history }.map(\.id))
                 for c in fresh { seen[c.id] = c }
                 guard writing == 0, started == writes else { return retry() }
                 var next = list.compactMap { seen[$0.id] }
-                if b.gated { next = next.filter { $0.at <= delivered } }
-                listed.insert(b)
-                guard b == box else { return lists[b] = next }
+                guard q == search else { return }
+                if q == nil {
+                    if b.gated { next = next.filter { $0.at <= delivered } }
+                    listed.insert(b)
+                    guard b == box else { return lists[b] = next }
+                }
                 // The open thread stays while you're in it, even when it left the view elsewhere.
                 if mode != .list, let open = current, !next.contains(where: { $0.id == open.id }) {
                     next.insert(open, at: min(sel, next.count))
@@ -186,6 +322,11 @@ final class Desk: ObservableObject {
                 show(next)
                 loaded = true
                 error = nil
+                if openFound, q != nil {
+                    openFound = false
+                    sel = 0
+                    open()
+                }
             } catch Fail.auth {
                 signOut()
             } catch {
@@ -252,16 +393,16 @@ final class Desk: ObservableObject {
     /// Starred, the label elsewhere. M moves it to the inbox. Leaving the list opens the next thread,
     /// and E and # mark it read.
     func act(_ a: Act) {
-        guard let c = current, mode != .reply, a != .inbox || box != .inbox else { return }
+        guard let c = current, mode != .reply, a != .inbox || box != .inbox || search != nil else { return }
         let i = sel, label = boxLabel
         undos.append((a, label, [(c, i)]))
         switch a {
         case .archive, .trash,
-             .inbox where box != .starred:
+             .inbox where box != .starred && search == nil:
             rows.remove(at: i)
             sel = min(i, max(rows.count - 1, 0))
             if rows.isEmpty { mode = .list } else if mode == .read { markRead() }
-            flash(a == .archive ? (box == .inbox ? "Archived" : box == .starred ? "Unstarred" : "Removed from \(box.title)") + ". Z undoes it."
+            flash(a == .archive ? (archives ? "Archived" : box == .starred ? "Unstarred" : "Removed from \(box.title)") + ". Z undoes it."
                   : a == .trash ? "Trashed. Z undoes it." : "Moved to the inbox. Z undoes it.")
         case .inbox:
             rows[i].label("INBOX", true)
@@ -279,7 +420,7 @@ final class Desk: ObservableObject {
         case .unread: "Not marked unread"
         case .inbox: "Not moved"
         }
-        let own = box.system == nil
+        let own = search == nil && box.system == nil
         write(failed, putBack: (c, i)) { g in
             switch a {
             case .archive: try await g.modify(c.id, remove: [label, "UNREAD"])
@@ -295,7 +436,7 @@ final class Desk: ObservableObject {
 
     /// ⌘⌫ in a label view trashes everything it shows. Mail held for the next delivery stays.
     func trashAll() {
-        guard box != .inbox, mode == .list, !rows.isEmpty else { return }
+        guard !archives, mode == .list, !rows.isEmpty else { return }
         let items = rows.enumerated().map { ($0.element, $0.offset) }
         undos.append((.trash, boxLabel, items))
         rows = []
@@ -317,15 +458,17 @@ final class Desk: ObservableObject {
         for (c, i) in items { put(c, at: i) }
         if let first = items.first { sel = rows.firstIndex { $0.id == first.c.id } ?? sel }
         flash("Undone")
-        let own = box.system == nil
+        let own = search == nil && box.system == nil
         write("Not undone") { g in
             for (c, _) in items {
-                let back = c.unread ? [label, "UNREAD"] : [label]
+                // A search result may never have been in the inbox, so only what it had goes back.
+                let had = c.letters.contains { $0.labels.contains(label) }
+                let back = (had ? [label] : []) + (c.unread ? ["UNREAD"] : [])
                 switch a {
-                case .archive: try await g.modify(c.id, add: back)
+                case .archive: if !back.isEmpty { try await g.modify(c.id, add: back) }
                 case .trash:
                     try await g.trash(c.id, undo: true)
-                    try await g.modify(c.id, add: back)
+                    if !back.isEmpty { try await g.modify(c.id, add: back) }
                 case .star: try await g.modify(c.id, add: c.starred ? ["STARRED"] : [], remove: c.starred ? [] : ["STARRED"])
                 case .unread: if !c.unread { try await g.modify(c.id, remove: ["UNREAD"]) }
                 case .inbox: try await g.modify(c.id, add: own ? [label] : [], remove: ["INBOX"])
@@ -613,6 +756,8 @@ final class Desk: ObservableObject {
         case "reply": open(); startReply(all: true); reply?.body = "Perfect, see you on **Thursday**.\n\n- Marc, please send me the list too."
         case "forward": open(); startForward()
         case "peek": open(); peek()
+        case "palette": open(); openPalette(); palette = "r"
+        case "search": find("esade")
         case "bulk": go(.bulk)
         case "empty": go(.spamish)
         case "compose": newMail(); compose?.to = "Lena Hoffmann <lena.hoffmann@esade.edu>"; compose?.subject = "Slides for Thursday"

@@ -153,11 +153,15 @@ actor Gmail {
 
     /// The inbox's threads, newest first, with the history id that changes whenever a thread does.
     /// A label's threads, newest first.
-    func list(_ label: String) async throws -> [(id: String, history: String)] {
+    /// The threads under a label, or those a Gmail search finds. Search leaves out spam and trash, as Gmail does.
+    func list(_ label: String? = nil, q: String? = nil) async throws -> [(id: String, history: String)] {
         struct Ref: Decodable { let id: String; let historyId: String }
         struct List: Decodable { let threads: [Ref]? }
         // shortcut: one page of 100 threads; page through if a view ever holds more.
-        let l: List = try await get("/threads", [.init(name: "labelIds", value: label), .init(name: "maxResults", value: "100")])
+        var items = [URLQueryItem(name: "maxResults", value: "100")]
+        if let label { items.append(.init(name: "labelIds", value: label)) }
+        if let q { items.append(.init(name: "q", value: q)) }
+        let l: List = try await get("/threads", items)
         return (l.threads ?? []).map { ($0.id, $0.historyId) }
     }
 

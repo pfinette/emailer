@@ -16,7 +16,81 @@ struct RootView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.body)
+        .overlay(alignment: .top) { if d.palette != nil { Palette(d: d) } }
         .ignoresSafeArea()
+    }
+}
+
+/// ⌘K: every command, filtered as you type, with its key beside it. / opens it for a Gmail search only.
+private struct Palette: View {
+    @ObservedObject var d: Desk
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let items = d.paletteItems
+        VStack(alignment: .leading, spacing: 0) {
+            TextField(d.finding ? "Search Gmail, as in from:lena has:attachment" : "Type a command, or words to search Gmail",
+                      text: Binding(get: { d.palette ?? "" }, set: { d.palette = $0; d.paletteSel = 0 }))
+                .textFieldStyle(.plain)
+                .font(Theme.sans(17))
+                .foregroundStyle(Theme.ink)
+                .tint(Theme.ink)
+                .focused($focused)
+                .padding(.horizontal, 20)
+                .frame(height: 52)
+            if !items.isEmpty {
+                ScrollViewReader { p in
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 0) {
+                            ForEach(Array(items.enumerated()), id: \.element.id) { i, c in
+                                PaletteRow(c: c, on: i == d.paletteSel) { d.runPalette(i) }.id(i)
+                            }
+                        }
+                        .padding(.bottom, 10)
+                    }
+                    .frame(maxHeight: 36 * 9 + 10)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onChange(of: d.paletteSel) { p.scrollTo(d.paletteSel) }
+                }
+            }
+        }
+        .frame(width: 520)
+        .background {
+            RoundedRectangle(cornerRadius: 8).fill(Theme.sheet)
+                .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
+        }
+        .padding(.top, 64)
+        .onAppear { focused = true }
+        .onChange(of: focused) { if !focused { d.closePalette() } }
+    }
+}
+
+private struct PaletteRow: View {
+    let c: Desk.Command
+    let on: Bool
+    let run: () -> Void
+
+    var body: some View {
+        HStack {
+            Text(c.title).font(Theme.sans(15)).foregroundStyle(Theme.ink).lineLimit(1)
+                .padding(.horizontal, 2)
+                .background {
+                    if on {
+                        ZStack {
+                            Swipe(seed: c.title).fill(Theme.marker)
+                            Swipe(seed: c.title, pools: true).fill(Theme.marker.opacity(0.6))
+                        }
+                    }
+                }
+            Spacer(minLength: 16)
+            Text(c.key).font(Theme.sans(13)).foregroundStyle(Theme.soft)
+        }
+        .padding(.horizontal, 20)
+        .frame(height: 36)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: run)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: c.title, run)
     }
 }
 
@@ -97,7 +171,8 @@ private struct Message: View {
 
 extension Screen {
     private var empty: String {
-        switch d.box {
+        if d.search != nil { return d.searchTitle == "Sign-in mail" ? "No sign-in mail in the last 30 minutes." : "Gmail found nothing." }
+        return switch d.box {
         case .inbox: "Nothing here. Post says when new mail arrives."
         case _ where d.box.gated: "Nothing delivered. The next delivery is at \(when(Delivery.next(Date()))), and ⌘R delivers now."
         default: "Nothing here."
@@ -140,7 +215,8 @@ private struct ViewMenu: View {
                 if b == .inbox { Divider() }
             }
         } label: {
-            Headline(text: d.box.title, side: d.box.gated ? "Delivered \(when(d.delivered))" : "", selectable: false)
+            Headline(text: d.search != nil ? d.searchTitle : d.box.title,
+                     side: d.search != nil ? "Search" : d.box.gated ? "Delivered \(when(d.delivered))" : "", selectable: false)
                 .contentShape(Rectangle())
         }
         .menuStyle(.button)
@@ -347,14 +423,14 @@ private struct Footer: View {
         HStack(spacing: 16) {
             if d.phase == .ready, let c = d.current {
                 if d.mode == .read { Hint(key: "U", label: "Back") { d.back() } } else { Hint(key: "↵", label: "Open") { d.open() } }
-                Hint(key: "E", label: d.box == .inbox ? "Archive" : d.box == .starred ? "Unstar" : "Remove") { d.act(.archive) }
-                    .help(d.box == .inbox ? "Mark read and archive" : "Mark read and take it out of \(d.box.title)")
+                Hint(key: "E", label: d.archives ? "Archive" : d.box == .starred ? "Unstar" : "Remove") { d.act(.archive) }
+                    .help(d.archives ? "Mark read and archive" : "Mark read and take it out of \(d.box.title)")
                 Hint(key: "#", label: "Trash") { d.act(.trash) }
                 Hint(key: "S", label: c.starred ? "Unstar" : "Star") { d.act(.star) }
                 if d.mode == .read {
                     ViewThatFits {
                         HStack(spacing: 16) {
-                            if d.box != .inbox { Hint(key: "M", label: "Inbox") { d.act(.inbox) }.help("Move to the inbox") }
+                            if !d.archives || d.search != nil { Hint(key: "M", label: "Inbox") { d.act(.inbox) }.help("Move to the inbox") }
                             Hint(key: "⇧U", label: "Unread") { d.act(.unread) }
                             if c.letters.contains(where: { $0.html != nil }) {
                                 Hint(key: "I", label: d.images == c.id ? "No images" : "Images") { d.toggleImages() }
@@ -371,11 +447,15 @@ private struct Footer: View {
                     Hint(key: "R", label: "Reply") { d.startReply(all: false) }
                     Hint(key: "A", label: "Reply all") { d.startReply(all: true) }
                     Hint(key: "F", label: "Forward") { d.startForward() }
+                } else if d.mode == .list, d.search != nil {
+                    Hint(key: "Z", label: "Undo") { d.undo() }
+                    Hint(key: "esc", label: "Back to \(d.box.title)") { d.endSearch() }
                 } else if d.mode == .list {
                     Hint(key: "Z", label: "Undo") { d.undo() }
                     if d.box == .inbox { Hint(key: "C", label: "Compose") { d.newMail() } }
                     if d.box.gated { Hint(key: "⌘R", label: "Deliver") { d.deliverNow() }.help("Deliver bulk, newsletter and spam-ish now") }
                     if d.box != .inbox, !d.rows.isEmpty { Hint(key: "⌘⌫", label: "Trash all") { d.trashAll() } }
+                    Hint(key: "⌘K", label: "More") { d.openPalette() }.help("Every command, and Gmail search")
                 }
             }
         }

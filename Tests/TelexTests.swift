@@ -255,4 +255,12 @@ final class TelexTests: XCTestCase {
         l.html = "<style>td{color:red}</style><table><tr><td>Your claim for March was processed and paid in full today</td></tr></table>"
         XCTAssertTrue(c().contains("<iframe"))
     }
+
+    func testPaletteMatchesWordStarts() {
+        XCTAssertTrue(Desk.matches("Reply all", "r"))
+        XCTAssertTrue(Desk.matches("Reply all", "rep al"))
+        XCTAssertFalse(Desk.matches("Forward", "r"))
+        XCTAssertTrue(Desk.matches("Go to spam-ish", "spam"))
+        XCTAssertTrue(Desk.matches("Mark unread", ""))
+    }
 }

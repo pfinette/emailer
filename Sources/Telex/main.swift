@@ -99,6 +99,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if !window.isVisible, composer?.isVisible != true { showInbox() }
     }
 
+    @objc private func palette() { showInbox(); desk.openPalette() }
+    @objc private func searchGmail() { showInbox(); desk.openPalette(find: true) }
+    @objc private func signInMail() { showInbox(); desk.signInMail() }
+
     @objc private func showInbox() {
         window.makeKeyAndOrderFront(nil)
     }
@@ -127,6 +131,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return true
         }
         guard NSApp.keyWindow === window, d.phase == .ready else { return false }
+        if d.palette != nil {
+            let n = d.paletteItems.count
+            switch e.code {
+            case 53: d.closePalette()
+            case 125: d.paletteSel = min(d.paletteSel + 1, max(n - 1, 0))
+            case 126: d.paletteSel = max(d.paletteSel - 1, 0)
+            case 36, 76: d.runPalette()
+            default: return cmd && e.chars == "k" ? { d.closePalette(); return true }() : false
+            }
+            return true
+        }
+        if cmd, e.chars == "k" { d.openPalette(); return true }
+        if cmd, e.chars == "l" { d.signInMail(); return true }
         if cmd, e.chars == "s", d.mode == .read { d.saveFiles(); return true }
         if cmd, e.chars == "r", e.flags.isDisjoint(with: [.shift, .option, .control]) { d.deliverNow(); return true }
         if cmd, e.code == 51 { d.trashAll(); return true }
@@ -145,6 +162,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case _ where e.repeats: return false
         case (36, _) where list, (76, _) where list, (_, "o") where list: d.open()
         case (53, _) where !list, (_, "u") where !list: d.back()
+        case (53, _), (_, "u"): d.endSearch()
+        case (_, "/"): d.openPalette(find: true)
         case (_, "e"): d.act(.archive)
         case (_, "#"): d.act(.trash)
         case (_, "s"): d.act(.star)
@@ -204,6 +223,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         app.addItem(withTitle: "Quit Telex", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let file = NSMenu(title: "File")
         file.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        file.addItem(withTitle: "Commands…", action: #selector(palette), keyEquivalent: "k").target = self
+        file.addItem(withTitle: "Search Gmail…", action: #selector(searchGmail), keyEquivalent: "").target = self
+        file.addItem(withTitle: "Sign-in Mail", action: #selector(signInMail), keyEquivalent: "l").target = self
         let edit = NSMenu(title: "Edit")
         edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
         edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
