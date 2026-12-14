@@ -141,12 +141,14 @@ actor Gmail {
         return email
     }
 
-    /// The account and every address it sends as, lowercased.
-    func addresses() async throws -> Set<String> {
-        struct Alias: Decodable { let sendAsEmail: String }
+    /// The account and every address it sends as, lowercased, with the name each one sends under.
+    func addresses() async throws -> [String: String] {
+        struct Alias: Decodable { let sendAsEmail: String; let displayName: String? }
         struct List: Decodable { let sendAs: [Alias]? }
         let l: List = try await get("/settings/sendAs", [])
-        return Set((l.sendAs ?? []).map { $0.sendAsEmail.lowercased() } + [try await me().lowercased()])
+        var out = [try await me().lowercased(): ""]
+        for a in l.sendAs ?? [] { out[a.sendAsEmail.lowercased()] = a.displayName ?? "" }
+        return out
     }
 
     /// The inbox's threads, newest first, with the history id that changes whenever a thread does.

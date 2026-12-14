@@ -30,6 +30,8 @@ final class Desk: ObservableObject {
     private(set) var email = ""
     /// The account and its send-as addresses, lowercased: "me" in the list, "you" in a thread, never in reply all.
     @Published private(set) var mine: Set<String> = []
+    /// Each of those addresses with the name it sends under.
+    private var aliases: [String: String] = [:]
     /// The thread whose remote images are showing, after I.
     @Published private(set) var images: String?
     private var gmail: Gmail?
@@ -101,7 +103,10 @@ final class Desk: ObservableObject {
             defer { refreshing = false }
             do {
                 email = try await gmail.me()
-                if mine.isEmpty { mine = (try? await gmail.addresses()) ?? [email.lowercased()] }
+                if aliases.isEmpty {
+                    aliases = (try? await gmail.addresses()) ?? [email.lowercased(): ""]
+                    mine = Set(aliases.keys)
+                }
                 let list = try await gmail.inbox()
                 let known = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
                 let fresh = try await gmail.threads(list.filter { known[$0.id]?.history != $0.history }.map(\.id))
@@ -282,6 +287,7 @@ final class Desk: ObservableObject {
         d.subject = l.subject.lowercased().hasPrefix("re:") ? l.subject : "Re: \(l.subject)"
         d.parent = .init(id: l.id, thread: c.id, messageID: l.messageID, references: l.references)
         d.quote = Quote(l)
+        d.from = replyFrom(l, aliases: aliases, account: email)
         d.signOff = Self.signOff()
         reply = d
         mode = .reply
@@ -300,9 +306,10 @@ final class Desk: ObservableObject {
     func send(_ d: Draft) {
         let to = addresses(d.to)
         let cc = addresses(d.cc)
+        let bcc = addresses(d.bcc)
         guard !to.isEmpty else { d.error = "Add someone to send to"; return }
-        guard (to + cc).allSatisfy({ !$0.email.isEmpty }) else { d.error = "Check the addresses"; return }
-        let raw = Outgoing.mime(to: to, cc: cc, subject: d.subject, body: d.body, signOff: d.signOff, quote: d.quote,
+        guard (to + cc + bcc).allSatisfy({ !$0.email.isEmpty }) else { d.error = "Check the addresses"; return }
+        let raw = Outgoing.mime(to: to, cc: cc, bcc: bcc, from: d.from, subject: d.subject, body: d.body, signOff: d.signOff, quote: d.quote,
                                 inReplyTo: d.parent?.messageID ?? "", references: d.parent?.references ?? "")
         let copy = d.copy()
         reply = nil

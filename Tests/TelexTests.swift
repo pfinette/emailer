@@ -50,6 +50,22 @@ final class TelexTests: XCTestCase {
         XCTAssertEqual(replyOne(test, notMe: ["pfinette@outlook.com", "pascal@finette.com"]).map(\.email), ["pfinette@outlook.com"])
     }
 
+    func testReplyGoesOutFromTheAddressTheMailCameTo() {
+        let aliases = ["p@rdcl.is": "", "pascal@finette.com": "Pascal Finette"]
+        var l = letter("1", "Lena <lena@esade.edu>", at: 1)
+        l.to = "Pascal@Finette.com"
+        XCTAssertEqual(replyFrom(l, aliases: aliases, account: "p@rdcl.is"), Address(name: "Pascal Finette", email: "Pascal@Finette.com"))
+        l.to = "team@esade.edu"
+        l.cc = "p@rdcl.is"
+        XCTAssertNil(replyFrom(l, aliases: aliases, account: "p@rdcl.is"))
+        var sent = letter("2", "Pascal <pascal@finette.com>", at: 2, labels: ["SENT"])
+        sent.to = "lena@esade.edu"
+        XCTAssertEqual(replyFrom(sent, aliases: aliases, account: "p@rdcl.is")?.email, "pascal@finette.com")
+        let raw = Outgoing.mime(to: [Address(name: "", email: "lena@esade.edu")], cc: [], bcc: [Address(name: "", email: "b@x.com")],
+                                from: Address(name: "Pascal Finette", email: "pascal@finette.com"), subject: "Re", body: "Yes.", signOff: [], boundary: "B")
+        XCTAssertTrue(raw.hasPrefix("From: \"Pascal Finette\" <pascal@finette.com>\r\nTo: lena@esade.edu\r\nBcc: b@x.com\r\n"))
+    }
+
     func testReplyQuotesInGmailsFormat() {
         var l = letter("1", "Lena <lena@esade.edu>", at: 0)
         l.text = "Hi,\n\nThursday?"

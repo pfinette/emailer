@@ -171,6 +171,8 @@ struct QuietScroller: NSViewRepresentable {
 /// stroke on every redraw. The pen tips are cut on a slant, the edges waver, and ink pools where the pen lands and lifts.
 struct Swipe: Shape {
     let seed: String
+    /// Only the pools at the two ends. Filled over the stroke, they darken it where the pen landed and lifted.
+    var pools = false
 
     /// Broader and steadier than Dodo's: one confident pass, a slight tilt, edges that barely waver.
     func path(in rect: CGRect) -> Path {
@@ -192,11 +194,16 @@ struct Swipe: Shape {
         // A closed outline through the midpoints, each point pulling the curve.
         var p = Path()
         func m(_ u: CGPoint, _ v: CGPoint) -> CGPoint { CGPoint(x: (u.x + v.x) / 2, y: (u.y + v.y) / 2) }
-        p.move(to: m(pts[pts.count - 1], pts[0]))
-        for i in pts.indices { p.addQuadCurve(to: m(pts[i], pts[(i + 1) % pts.count]), control: pts[i]) }
-        p.closeSubpath()
-        for (x, w) in [(a + r.in(1, 3), r.in(5, 8)), (b - r.in(5, 9), r.in(3, 6))] {
-            p.addRoundedRect(in: CGRect(x: x, y: mid - half + r.in(1, 2), width: w, height: half * 2 - r.in(2, 4)), cornerSize: CGSize(width: 2.5, height: 4))
+        if !pools {
+            p.move(to: m(pts[pts.count - 1], pts[0]))
+            for i in pts.indices { p.addQuadCurve(to: m(pts[i], pts[(i + 1) % pts.count]), control: pts[i]) }
+            p.closeSubpath()
+            return p
+        }
+        // Soft, rounded pools inside each tip, shorter than the stroke, so they read as soaked ink, not caps.
+        for (x, w) in [(a + r.in(2, 4), r.in(8, 12)), (b - r.in(10, 14), r.in(6, 9))] {
+            let h = half * 2 - r.in(6, 8)
+            p.addRoundedRect(in: CGRect(x: x, y: mid - h / 2 + r.in(-0.5, 0.5), width: w, height: h), cornerSize: CGSize(width: w / 2, height: h / 3))
         }
         return p
     }

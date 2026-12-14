@@ -15,6 +15,7 @@ final class Draft: ObservableObject {
 
     @Published var to = ""
     @Published var cc = ""
+    @Published var bcc = ""
     @Published var subject = ""
     @Published var body = "" {
         didSet {
@@ -26,6 +27,8 @@ final class Draft: ObservableObject {
     @Published var error: String?
     var parent: Parent?
     var quote: Quote?
+    /// One of my other addresses to send from. Nil sends from the account's own.
+    var from: Address?
     /// Read from signature.txt when the draft opens.
     var signOff: [String] = []
     private var armed: Date?
@@ -33,7 +36,7 @@ final class Draft: ObservableObject {
     /// True when the draft can go: nothing typed, or a second esc within three seconds.
     /// A reply fills To, Cc and Subject itself, so only its body counts.
     func mayDiscard() -> Bool {
-        let typed = parent == nil ? to + cc + subject + body : body
+        let typed = parent == nil ? to + cc + bcc + subject + body : bcc + body
         if typed.allSatisfy(\.isWhitespace) { return true }
         if let a = armed, Date().timeIntervalSince(a) < 3 { return true }
         armed = Date()
@@ -44,12 +47,14 @@ final class Draft: ObservableObject {
     func clear() {
         to = ""
         cc = ""
+        bcc = ""
         subject = ""
         body = ""
         selection = nil
         error = nil
         parent = nil
         quote = nil
+        from = nil
     }
 
     func copy() -> Draft {
@@ -61,10 +66,12 @@ final class Draft: ObservableObject {
     func take(_ o: Draft) {
         to = o.to
         cc = o.cc
+        bcc = o.bcc
         subject = o.subject
         body = o.body
         parent = o.parent
         quote = o.quote
+        from = o.from
         signOff = o.signOff
     }
 
@@ -80,7 +87,7 @@ final class Draft: ObservableObject {
 }
 
 struct Composer: View {
-    enum Field: Hashable { case to, cc, subject, body }
+    enum Field: Hashable { case to, cc, bcc, subject, body }
 
     @ObservedObject var c: Desk
     @ObservedObject var d: Draft
@@ -91,10 +98,12 @@ struct Composer: View {
         let people = c.people
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                RecipientField(label: "To", text: $d.to, people: people, focus: $focus, me: .to).zIndex(3)
-                if isReply || !d.cc.isEmpty {
-                    RecipientField(label: "Cc", text: $d.cc, people: people, focus: $focus, me: .cc).zIndex(2)
+                if let f = d.from {
+                    Line(label: "From", editing: false) { Text(f.email).foregroundStyle(Theme.soft) }
                 }
+                RecipientField(label: "To", text: $d.to, people: people, focus: $focus, me: .to).zIndex(4)
+                RecipientField(label: "Cc", text: $d.cc, people: people, focus: $focus, me: .cc).zIndex(3)
+                RecipientField(label: "Bcc", text: $d.bcc, people: people, focus: $focus, me: .bcc).zIndex(2)
                 if !isReply {
                     Line(label: "Subject", editing: focus == .subject) {
                         TextField("", text: $d.subject).focused($focus, equals: .subject).accessibilityLabel("Subject")
@@ -202,7 +211,8 @@ private struct RecipientField: View {
         Line(label: label, editing: editing) {
             TextField("", text: $text)
                 .accessibilityLabel(label)
-                .opacity(editing ? 1 : 0)
+                // Clear, not hidden, so a click still lands in the field.
+                .foregroundStyle(editing ? Theme.ink : .clear)
                 .overlay(alignment: .leading) {
                     if !editing {
                         Text(addresses(text).map { $0.name.isEmpty ? $0.email : $0.name }.joined(separator: ", "))

@@ -226,6 +226,16 @@ func replyOne(_ l: Letter, notMe: Set<String>) -> [Address] {
     return out.isEmpty ? from : out
 }
 
+/// The address a reply goes out from: the one of mine the mail was sent to, or that my own mail went out from.
+/// Nil means the account's own address. `aliases` maps my lowercased addresses to the name each sends under.
+func replyFrom(_ l: Letter, aliases: [String: String], account: String) -> Address? {
+    let me = Set(aliases.keys)
+    let candidates = l.mine(me) ? addresses(l.from) : addresses(l.to) + addresses(l.cc)
+    guard let a = candidates.first(where: { me.contains($0.email.lowercased()) }),
+          a.email.lowercased() != account.lowercased() else { return nil }
+    return Address(name: aliases[a.email.lowercased()] ?? "", email: a.email)
+}
+
 /// The addresses reply all never writes to: the account itself and each line of not-me.txt.
 func notMe(account: String, file: String) -> Set<String> {
     let lines = file.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces).lowercased() }

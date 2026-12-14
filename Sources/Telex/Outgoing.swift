@@ -133,12 +133,14 @@ enum Outgoing {
         return "\"\(quoted)\" <\(a.email)>"
     }
 
-    /// The whole RFC 5322 message, ready for Gmail's send call. No From header, so Gmail fills in
-    /// the account's own name and address.
-    static func mime(to: [Address], cc: [Address], subject: String, body: String, signOff: [String],
+    /// The whole RFC 5322 message, ready for Gmail's send call. Without `from` there is no From header,
+    /// so Gmail fills in the account's own name and address. Gmail delivers Bcc and drops the header.
+    static func mime(to: [Address], cc: [Address], bcc: [Address] = [], from: Address? = nil, subject: String, body: String, signOff: [String],
                      quote: Quote? = nil, inReplyTo: String = "", references: String = "", boundary: String = "telex-\(UUID().uuidString)") -> String {
-        var h = ["To: \(to.map(address).joined(separator: ",\r\n "))"]
+        var h = from.map { ["From: \(address($0))"] } ?? []
+        h.append("To: \(to.map(address).joined(separator: ",\r\n "))")
         if !cc.isEmpty { h.append("Cc: \(cc.map(address).joined(separator: ",\r\n "))") }
+        if !bcc.isEmpty { h.append("Bcc: \(bcc.map(address).joined(separator: ",\r\n "))") }
         h.append("Subject: \(word(subject))")
         let parent = word(inReplyTo).trimmingCharacters(in: .whitespaces)
         if !parent.isEmpty {

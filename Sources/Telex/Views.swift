@@ -133,7 +133,15 @@ private struct Row: View {
                 Text(c.senders(me: me)).foregroundStyle(Theme.ink).frame(width: 150, alignment: .leading)
                 Text(c.subject.isEmpty ? "(no subject)" : c.subject).foregroundStyle(selected ? Theme.ink : Theme.soft)
             }
-            .background { if selected { Swipe(seed: c.id).fill(Theme.marker).offset(y: -Theme.drop(15)) } }
+            .background {
+                if selected {
+                    ZStack {
+                        Swipe(seed: c.id).fill(Theme.marker)
+                        Swipe(seed: c.id, pools: true).fill(Theme.marker.opacity(0.6))
+                    }
+                    .offset(y: -Theme.drop(15))
+                }
+            }
             Spacer(minLength: 0)
             if c.starred { Text("★").font(.system(size: 11)).foregroundStyle(Theme.soft).accessibilityLabel("Starred") }
             Text(when(c.at)).font(Theme.sans(12)).foregroundStyle(Theme.soft).fixedSize()
