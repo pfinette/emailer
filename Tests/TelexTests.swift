@@ -213,4 +213,14 @@ final class TelexTests: XCTestCase {
         XCTAssertNil(tab("plain|"))
         XCTAssertNil(tab("- milk|", outdent: true))
     }
+
+    func testMailWithOnlyAFileSaysSo() {
+        XCTAssertTrue(Page.blank("<html><body><div dir=ltr><br></div>&nbsp;</body></html>"))
+        XCTAssertFalse(Page.blank("<div><img src=cid:x></div>"))
+        XCTAssertFalse(Page.blank("<p>Hi</p>"))
+        var l = letter("1", "P <p@x.com>", at: 1)
+        l.html = "<div><br></div>"
+        l.attachments = [Attachment(name: "a.pdf", type: "application/pdf")]
+        XCTAssertTrue(Page.html(Conversation(id: "t", history: "1", letters: [l]), me: []).contains("No text, only the files above."))
+    }
 }

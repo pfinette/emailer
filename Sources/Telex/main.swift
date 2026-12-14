@@ -87,10 +87,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return false
     }
 
-    /// The Dock icon or opening Telex again brings the window back.
+    /// The Dock icon, opening Telex again, or switching to it with no window open brings the inbox back.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showInbox()
+        return false
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        if !window.isVisible, composer?.isVisible != true { showInbox() }
+    }
+
+    @objc private func showInbox() {
         window.makeKeyAndOrderFront(nil)
-        return true
     }
 
     private struct Press: Sendable {
@@ -185,6 +193,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         let window = NSMenu(title: "Window")
         window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        window.addItem(.separator())
+        window.addItem(withTitle: "Inbox", action: #selector(showInbox), keyEquivalent: "0").target = self
         for menu in [app, file, edit, window] {
             let item = NSMenuItem()
             item.submenu = menu

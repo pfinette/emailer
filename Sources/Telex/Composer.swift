@@ -175,7 +175,16 @@ struct Composer: View {
             c.attach(urls.filter(\.isFileURL), to: d)
             return true
         }
-        .onAppear { focus = d.to.isEmpty ? .to : .body }
+        .onAppear {
+            let start: Field = d.to.isEmpty ? .to : .body
+            focus = start
+            // A new window turns key only after it appears and can take the cursor back then, so set it once more.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                guard focus == start, !(NSApp.keyWindow?.firstResponder is NSTextView) else { return }
+                focus = nil
+                DispatchQueue.main.async { focus = start }
+            }
+        }
     }
 }
 

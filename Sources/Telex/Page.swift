@@ -27,8 +27,15 @@ enum Page {
         let designed = l.html?.range(of: "<table", options: .caseInsensitive) != nil
         if let t = l.text, !designed, !t.allSatisfy(\.isWhitespace) { return "<div class=text>\(text(t))</div>" }
         // No allow-scripts: the frame runs nothing. Same origin lets Telex write the mail in and size the frame.
-        if let h = l.html { return "<iframe sandbox=\"allow-same-origin allow-popups allow-popups-to-escape-sandbox\" data-mail=\"\(e(h))\"></iframe>" }
-        return "<div class=text>This mail has no text to show.</div>"
+        if let h = l.html, !blank(h) { return "<iframe sandbox=\"allow-same-origin allow-popups allow-popups-to-escape-sandbox\" data-mail=\"\(e(h))\"></iframe>" }
+        return "<div class=\"text none\">\(l.attachments.isEmpty ? "No text." : "No text, only the files above.")</div>"
+    }
+
+    /// HTML that shows nothing: no words and no pictures, as a mail sent with only a file often is.
+    static func blank(_ h: String) -> Bool {
+        let body = Outgoing.bodyOf(h)
+        guard body.range(of: "<img", options: .caseInsensitive) == nil else { return false }
+        return body.replacingOccurrences(of: "<[^>]*>|&nbsp;|&#160;", with: "", options: .regularExpression).allSatisfy(\.isWhitespace)
     }
 
     /// Plain text with links, and the quoted tail folded.
@@ -130,6 +137,7 @@ enum Page {
     details[open]>summary .snip{visibility:hidden}
     .when{flex:none;color:var(--soft);font-size:12px}
     .meta{color:var(--soft);font-size:13px;line-height:20px}
+    .none{color:var(--soft)}
     .text{white-space:pre-wrap;overflow-wrap:anywhere;max-width:600px;margin-top:14px}
     a{color:inherit}
     details.q>summary{color:var(--soft)}
