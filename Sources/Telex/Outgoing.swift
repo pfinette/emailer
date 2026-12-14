@@ -4,21 +4,28 @@ import Foundation
 // light markup with no font, size or color. Both end in the sign-off, then the
 // quoted mail in Gmail's own format, so Gmail folds it away.
 
-/// The mail a reply quotes.
+/// The mail a reply quotes or a forward carries.
 struct Quote: Equatable {
-    /// "On Mon, Dec 14, 2026 at 9:41 AM Lena <lena@esade.edu> wrote:"
+    /// "On Mon, Dec 14, 2026 at 9:41 AM Lena <lena@esade.edu> wrote:", or a forward's header lines.
     let attribution: String
     let text: String
     /// The quoted mail's own HTML, or nil for a plain mail.
     let html: String?
+    /// A forward sits under Gmail's "Forwarded message" lines, unindented.
+    var forward = false
 
-    init(_ l: Letter) {
+    init(_ l: Letter, forward: Bool = false) {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "EEE, MMM d, yyyy 'at' h:mm a"
-        attribution = "On \(f.string(from: l.at)) \(l.from) wrote:"
+        let when = f.string(from: l.at)
+        attribution = forward
+            ? (["---------- Forwarded message ---------", "From: \(l.from)", "Date: \(when)", "Subject: \(l.subject)", "To: \(l.to)"]
+                + (l.cc.isEmpty ? [] : ["Cc: \(l.cc)"])).joined(separator: "\n")
+            : "On \(when) \(l.from) wrote:"
         text = l.text ?? ""
         html = l.html
+        self.forward = forward
     }
 }
 
@@ -45,8 +52,10 @@ enum Outgoing {
     static func plain(_ body: String, _ signOff: [String], quote: Quote? = nil) -> String {
         var lines = signed(body, signOff)
         if let q = quote {
-            let quoted = trimmed(q.text).components(separatedBy: "\n").map { $0.isEmpty ? ">" : "> \($0)" }
-            lines += ["", q.attribution] + quoted
+            let text = trimmed(q.text).components(separatedBy: "\n")
+            lines += q.forward
+                ? ["", ""] + q.attribution.components(separatedBy: "\n") + [""] + text
+                : ["", q.attribution] + text.map { $0.isEmpty ? ">" : "> \($0)" }
         }
         return lines.joined(separator: "\r\n") + "\r\n"
     }
@@ -54,6 +63,10 @@ enum Outgoing {
     /// Gmail's quote markup, so the recipient's Gmail folds the quote behind "...".
     static func quoted(_ q: Quote) -> String {
         let inner = q.html.map(bodyOf) ?? escape(trimmed(q.text)).replacingOccurrences(of: "\n", with: "<br>")
+        let attr = escape(q.attribution).replacingOccurrences(of: "\n", with: "<br>")
+        if q.forward {
+            return "<br><br><div class=\"gmail_quote\"><div dir=\"ltr\" class=\"gmail_attr\">\(attr)<br></div><br><br>\(inner)</div>"
+        }
         return "<br><div class=\"gmail_quote\"><div dir=\"ltr\" class=\"gmail_attr\">\(escape(q.attribution))<br></div>"
             + "<blockquote class=\"gmail_quote\" style=\"margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex\">"
             + inner + "</blockquote></div>"
@@ -70,25 +83,28 @@ enum Outgoing {
         return s
     }
 
-    /// One div per line, as Gmail writes its own mail, and "- " lines as a list.
+    /// One div per line, as Gmail writes its own mail. "- " and "1. " lines become lists, nested by
+    /// two spaces of indent, as the composer's Tab makes them.
     static func html(_ body: String, _ signOff: [String]) -> String {
         var out = ""
-        var inList = false
+        var open: [String] = []
         for line in signed(body, signOff) {
-            let item = line.hasPrefix("- ")
-            if item != inList {
-                out += item ? "<ul>" : "</ul>"
-                inList = item
+            guard let m = ListEdit.item.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) else {
+                while let tag = open.popLast() { out += "</\(tag)>" }
+                out += line.allSatisfy(\.isWhitespace) ? "<div><br></div>" : "<div>\(inline(line))</div>"
+                continue
             }
-            if item {
-                out += "<li>\(inline(String(line.dropFirst(2))))</li>"
-            } else if line.allSatisfy(\.isWhitespace) {
-                out += "<div><br></div>"
-            } else {
-                out += "<div>\(inline(line))</div>"
-            }
+            let ns = line as NSString
+            let indent = ns.substring(with: m.range(at: 1)).replacingOccurrences(of: "\t", with: "  ").count
+            let tag = m.range(at: 2).location == NSNotFound ? "ol" : "ul"
+            let depth = min(indent / 2 + 1, open.count + 1)
+            while open.count > depth { out += "</\(open.removeLast())>" }
+            if open.count == depth, open.last != tag { out += "</\(open.removeLast())>" }
+            if open.count < depth { out += "<\(tag)>"; open.append(tag) }
+            out += "<li>\(inline(ns.substring(from: m.range.length)))</li>"
         }
-        return out + (inList ? "</ul>" : "")
+        while let tag = open.popLast() { out += "</\(tag)>" }
+        return out
     }
 
     /// Bold, italic and links from Foundation's markdown parser. Everything else stays text.
@@ -135,8 +151,10 @@ enum Outgoing {
 
     /// The whole RFC 5322 message, ready for Gmail's send call. Without `from` there is no From header,
     /// so Gmail fills in the account's own name and address. Gmail delivers Bcc and drops the header.
+    /// Files must carry their bytes. With files the message is multipart/mixed around the two text parts.
     static func mime(to: [Address], cc: [Address], bcc: [Address] = [], from: Address? = nil, subject: String, body: String, signOff: [String],
-                     quote: Quote? = nil, inReplyTo: String = "", references: String = "", boundary: String = "telex-\(UUID().uuidString)") -> String {
+                     quote: Quote? = nil, files: [Attachment] = [], inReplyTo: String = "", references: String = "",
+                     boundary: String = "telex-\(UUID().uuidString)") -> String {
         var h = from.map { ["From: \(address($0))"] } ?? []
         h.append("To: \(to.map(address).joined(separator: ",\r\n "))")
         if !cc.isEmpty { h.append("Cc: \(cc.map(address).joined(separator: ",\r\n "))") }
@@ -147,13 +165,23 @@ enum Outgoing {
             h.append("In-Reply-To: \(parent)")
             h.append("References: \((word(references) + " " + parent).trimmingCharacters(in: .whitespaces))")
         }
-        h += ["MIME-Version: 1.0", "Content-Type: multipart/alternative; boundary=\"\(boundary)\""]
+        h.append("MIME-Version: 1.0")
         func part(_ type: String, _ s: String) -> String {
             "--\(boundary)\r\nContent-Type: \(type); charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
                 + Data(s.utf8).base64EncodedString(options: .lineLength76Characters) + "\r\n"
         }
-        return h.joined(separator: "\r\n") + "\r\n\r\n" + part("text/plain", plain(body, signOff, quote: quote))
+        let alt = "Content-Type: multipart/alternative; boundary=\"\(boundary)\"\r\n\r\n" + part("text/plain", plain(body, signOff, quote: quote))
             + part("text/html", html(body, signOff) + (quote.map(quoted) ?? "")) + "--\(boundary)--\r\n"
+        guard !files.isEmpty else { return h.joined(separator: "\r\n") + "\r\n" + alt }
+        let mix = "mixed-" + boundary
+        var out = h.joined(separator: "\r\n") + "\r\nContent-Type: multipart/mixed; boundary=\"\(mix)\"\r\n\r\n--\(mix)\r\n" + alt
+        for f in files {
+            let name = word(f.name).replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+            let type = f.type.allSatisfy { $0.isLetter || $0.isNumber || "/.+-".contains($0) } ? f.type : "application/octet-stream"
+            out += "--\(mix)\r\nContent-Type: \(type); name=\"\(name)\"\r\nContent-Disposition: attachment; filename=\"\(name)\"\r\n"
+                + "Content-Transfer-Encoding: base64\r\n\r\n" + (f.data ?? Data()).base64EncodedString(options: .lineLength76Characters) + "\r\n"
+        }
+        return out + "--\(mix)--\r\n"
     }
 }
 
@@ -181,5 +209,52 @@ enum Mark {
             return (text, caret, caret)
         }
         return (text, lo + open.count, hi + open.count)
+    }
+}
+
+/// Return and Tab on list lines, from nv. Plain text in, one replacement out, so it tests without a view.
+enum ListEdit {
+    struct Edit: Equatable {
+        let range: NSRange
+        let text: String
+        let caret: Int
+    }
+
+    /// Indent, then `-`, `*`, `+`, `1.` or `1)`, and the space after.
+    static let item = try! NSRegularExpression(pattern: #"^([ \t]*)(?:([-*+])|(\d{1,9})([.)]))[ \t]+"#)
+
+    /// Return at `caret`. Continues the list, splitting the line at the caret, or clears an item
+    /// that has no text. Nil means a plain newline.
+    static func newline(in text: String, at caret: Int) -> Edit? {
+        let (line, s) = line(in: text, at: caret)
+        guard let m = item.firstMatch(in: s as String, range: NSRange(location: 0, length: s.length)) else { return nil }
+        let number = m.range(at: 3).location == NSNotFound ? nil : Int(s.substring(with: m.range(at: 3)))
+        let marker = number.map { "\($0 + 1)" + s.substring(with: m.range(at: 4)) } ?? s.substring(with: m.range(at: 2))
+        let next = s.substring(with: m.range(at: 1)) + marker + " "
+        // On the indent or the marker, Return is a plain newline.
+        guard caret >= line.location + m.range.length else { return nil }
+        if s.substring(from: m.range.length).trimmingCharacters(in: .whitespaces).isEmpty {
+            return Edit(range: line, text: "", caret: line.location)
+        }
+        return Edit(range: NSRange(location: caret, length: 0), text: "\n" + next, caret: caret + 1 + (next as NSString).length)
+    }
+
+    /// Tab or ⇧Tab anywhere on a list item shifts the line by two spaces. Nil leaves the key to AppKit.
+    static func indent(in text: String, at caret: Int, outdent: Bool) -> Edit? {
+        let (line, s) = line(in: text, at: caret)
+        guard item.firstMatch(in: s as String, range: NSRange(location: 0, length: s.length)) != nil else { return nil }
+        guard outdent else { return Edit(range: NSRange(location: line.location, length: 0), text: "  ", caret: caret + 2) }
+        let lead = s.hasPrefix("\t") ? 1 : (s.hasPrefix("  ") ? 2 : (s.hasPrefix(" ") ? 1 : 0))
+        guard lead > 0 else { return nil }
+        return Edit(range: NSRange(location: line.location, length: lead), text: "", caret: max(line.location, caret - lead))
+    }
+
+    /// The line holding `i`, without its line break.
+    private static func line(in text: String, at i: Int) -> (NSRange, NSString) {
+        let ns = text as NSString
+        var start = 0, end = 0
+        ns.getLineStart(&start, end: nil, contentsEnd: &end, for: NSRange(location: i, length: 0))
+        let r = NSRange(location: start, length: end - start)
+        return (r, ns.substring(with: r) as NSString)
     }
 }

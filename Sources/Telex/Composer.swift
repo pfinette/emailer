@@ -16,6 +16,7 @@ final class Draft: ObservableObject {
     @Published var to = ""
     @Published var cc = ""
     @Published var bcc = ""
+    @Published var files: [Attachment] = []
     @Published var subject = ""
     @Published var body = "" {
         didSet {
@@ -36,8 +37,9 @@ final class Draft: ObservableObject {
     /// True when the draft can go: nothing typed, or a second esc within three seconds.
     /// A reply fills To, Cc and Subject itself, so only its body counts.
     func mayDiscard() -> Bool {
-        let typed = parent == nil ? to + cc + bcc + subject + body : bcc + body
-        if typed.allSatisfy(\.isWhitespace) { return true }
+        let fresh = parent == nil || quote?.forward == true
+        let typed = fresh ? to + cc + bcc + subject + body : bcc + body
+        if typed.allSatisfy(\.isWhitespace), parent != nil || files.isEmpty { return true }
         if let a = armed, Date().timeIntervalSince(a) < 3 { return true }
         armed = Date()
         error = "Press esc again to discard"
@@ -48,6 +50,7 @@ final class Draft: ObservableObject {
         to = ""
         cc = ""
         bcc = ""
+        files = []
         subject = ""
         body = ""
         selection = nil
@@ -67,6 +70,7 @@ final class Draft: ObservableObject {
         to = o.to
         cc = o.cc
         bcc = o.bcc
+        files = o.files
         subject = o.subject
         body = o.body
         parent = o.parent
@@ -92,7 +96,11 @@ struct Composer: View {
     @ObservedObject var c: Desk
     @ObservedObject var d: Draft
     let isReply: Bool
+    /// The most height the box may take. It takes less when the text is short, so the thread shows under it.
+    var cap: CGFloat = .infinity
     @FocusState private var focus: Field?
+    @State private var textHeight: CGFloat = 80
+    @State private var headHeight: CGFloat = 0
 
     var body: some View {
         let people = c.people
@@ -109,9 +117,11 @@ struct Composer: View {
                         TextField("", text: $d.subject).focused($focus, equals: .subject).accessibilityLabel("Subject")
                     }
                 }
+                if !d.files.isEmpty { Files(d: d) }
             }
             .padding(.horizontal, Theme.margin)
             .padding(.top, 10)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
             .zIndex(1)
 
             // The editor grows with its text, so the sign-off sits one empty line under the last line typed.
@@ -126,6 +136,7 @@ struct Composer: View {
                         .scrollContentBackground(.hidden)
                         .focused($focus, equals: .body)
                         .onChange(of: d.selection) { DispatchQueue.main.async(execute: followCaret) }
+                        .onChange(of: focus) { if focus == .body { DispatchQueue.main.async(execute: refuseFileDrops) } }
                         .frame(minHeight: 24)
                         .padding(.leading, -5)
                     if !d.signOff.isEmpty {
@@ -142,10 +153,13 @@ struct Composer: View {
                 .padding(.bottom, 14)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(QuietScroller())
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
             }
+            .frame(height: cap.isFinite ? max(48, min(textHeight, cap - headHeight - 68)) : nil)
 
             HStack(spacing: 18) {
                 Hint(key: "esc", label: isReply ? "Discard" : "Close") { c.discard(d) }
+                Hint(key: "⌘⇧A", label: "Attach") { c.pickFiles(for: d) }
                 if let e = d.error {
                     Text(firstLine(e)).font(Theme.sans(13)).foregroundStyle(Theme.ink).lineLimit(1).offset(y: Theme.drop(13)).help(e)
                 } else {
@@ -157,8 +171,43 @@ struct Composer: View {
             .padding(.horizontal, Theme.margin)
             .frame(height: 68)
         }
-        .onAppear { focus = isReply || !d.to.isEmpty ? .body : .to }
+        .dropDestination(for: URL.self) { urls, _ in
+            c.attach(urls.filter(\.isFileURL), to: d)
+            return true
+        }
+        .onAppear { focus = d.to.isEmpty ? .to : .body }
     }
+}
+
+/// The files going out, each with a × that takes it off.
+private struct Files: View {
+    @ObservedObject var d: Draft
+
+    var body: some View {
+        Line(label: "Files", editing: false) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 16) {
+                    ForEach(Array(d.files.enumerated()), id: \.offset) { i, f in
+                        HStack(spacing: 6) {
+                            Text(f.name).foregroundStyle(Theme.ink)
+                            if let n = f.data?.count { Text(size(n)).foregroundStyle(Theme.soft) }
+                            Button { d.files.remove(at: i) } label: { Text("×").foregroundStyle(Theme.soft) }
+                                .buttonStyle(.plain).focusable(false).accessibilityLabel("Remove \(f.name)")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func size(_ n: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file) }
+}
+
+/// The body's text view takes text drags only, so a file dropped on it attaches instead of pasting its path.
+@MainActor private func refuseFileDrops() {
+    guard let tv = NSApp.keyWindow?.firstResponder as? NSTextView, !tv.isFieldEditor else { return }
+    tv.unregisterDraggedTypes()
+    tv.registerForDraggedTypes([.string])
 }
 
 /// A label and the value you type. The field shows its box only while it has the caret.

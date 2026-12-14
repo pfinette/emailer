@@ -1,13 +1,17 @@
 import AppKit
+import Combine
 import SwiftUI
 
 // Telex: Gmail triage, one key per action. Post says when mail has come;
 // Telex is where it gets read, answered, archived or trashed.
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let desk = Desk()
     private var window: NSWindow!
+    /// The new mail window, while there is a new mail.
+    private var composer: NSWindow?
+    private var watch: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // TELEX_APPEARANCE=dark|light pins the appearance, for screenshots.
@@ -44,7 +48,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let k = Press(code: e.keyCode, chars: e.charactersIgnoringModifiers ?? "", flags: e.modifierFlags, repeats: e.isARepeat)
             return MainActor.assumeIsolated { self?.key(k) == true } ? nil : e
         }
+        Mailroom.onFile = { [weak desk] m, i in desk?.peek(message: m, index: i) }
+        watch = desk.$compose.receive(on: RunLoop.main).sink { [weak self] d in self?.showNewMail(d) }
         desk.demoStart()
+    }
+
+    /// Opens a window for each new mail and closes it once the mail is sent or dropped.
+    private func showNewMail(_ d: Draft?) {
+        guard let d else {
+            composer?.orderOut(nil)
+            composer = nil
+            return
+        }
+        if composer == nil {
+            let w = NSWindow(
+                contentRect: NSRect(origin: .zero, size: NSSize(width: 640, height: 560)),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                backing: .buffered, defer: false
+            )
+            w.title = "New mail"
+            w.titleVisibility = .hidden
+            w.titlebarAppearsTransparent = true
+            w.backgroundColor = Theme.bodyNS
+            w.contentMinSize = NSSize(width: 520, height: 400)
+            w.isReleasedWhenClosed = false
+            w.delegate = self
+            w.setFrameTopLeftPoint(NSPoint(x: window.frame.minX + 40, y: window.frame.maxY - 40))
+            composer = w
+        }
+        composer?.contentView = NSHostingView(rootView: NewMail(c: desk, d: d))
+        if desk.demo { composer?.orderFrontRegardless() } else { composer?.makeKeyAndOrderFront(nil) }
+    }
+
+    /// The close button on a new mail asks as esc does.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard sender === composer, let d = desk.compose else { return true }
+        desk.discard(d)
+        return false
     }
 
     /// The Dock icon or opening Telex again brings the window back.
@@ -65,18 +105,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func key(_ e: Press) -> Bool {
         let d = desk
         let cmd = e.flags.contains(.command)
-        guard NSApp.keyWindow === window, d.phase == .ready else { return false }
-        if d.mode == .reply, let r = d.reply {
-            switch (e.code, e.chars, cmd) {
+        let draft = NSApp.keyWindow === composer ? d.compose : NSApp.keyWindow === window && d.mode == .reply ? d.reply : nil
+        if let r = draft {
+            switch (e.code, e.chars.lowercased(), cmd) {
             case (53, _, _): d.discard(r)
             case (36, _, true), (76, _, true): d.send(r)
             case (_, "b", true): r.format(.bold)
             case (_, "i", true): r.format(.italic)
             case (_, "k", true): r.format(.link)
-            default: return false
+            case (_, "a", true) where e.flags.contains(.shift): d.pickFiles(for: r)
+            default: return listKey(e)
             }
             return true
         }
+        guard NSApp.keyWindow === window, d.phase == .ready else { return false }
+        if cmd, e.chars == "s", d.mode == .read { d.saveFiles(); return true }
         guard e.flags.isDisjoint(with: [.command, .control, .option]) else { return false }
         let list = d.mode == .list
         switch (e.code, e.chars) {
@@ -96,9 +139,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case (_, "r"): d.open(); d.startReply(all: false)
         case (_, "a"): d.open(); d.startReply(all: true)
         case (_, ";"): d.expandAll()
+        case (_, "f"): d.open(); d.startForward()
+        case (_, "c"): d.newMail(); composer?.makeKeyAndOrderFront(nil)
+        case (49, _) where !list && !d.files.isEmpty: d.peek()
         case (_, "i"): d.toggleImages()
         default: return false
         }
+        return true
+    }
+
+    /// Return, Tab and ⇧Tab on a list line in the mail body, as nv does them. Anywhere else they type as usual.
+    private func listKey(_ e: Press) -> Bool {
+        guard e.flags.isDisjoint(with: [.command, .control, .option]),
+              let tv = NSApp.keyWindow?.firstResponder as? NSTextView, !tv.isFieldEditor,
+              tv.selectedRange().length == 0, !tv.hasMarkedText() else { return false }
+        let caret = tv.selectedRange().location
+        let edit: ListEdit.Edit?
+        switch e.code {
+        case 36, 76: edit = e.flags.contains(.shift) ? nil : ListEdit.newline(in: tv.string, at: caret)
+        case 48: edit = ListEdit.indent(in: tv.string, at: caret, outdent: e.flags.contains(.shift))
+        default: return false
+        }
+        guard let edit, tv.shouldChangeText(in: edit.range, replacementString: edit.text) else { return false }
+        tv.replaceCharacters(in: edit.range, with: edit.text)
+        tv.didChangeText()
+        tv.setSelectedRange(NSRange(location: edit.caret, length: 0))
         return true
     }
 

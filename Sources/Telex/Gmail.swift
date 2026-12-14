@@ -190,9 +190,32 @@ actor Gmail {
     }
 
     /// Send a raw RFC 5322 message. A reply names its thread so Gmail files it there.
+    /// Through Gmail's upload endpoint, which takes messages up to 35 MB where the plain call stops at 5.
     func send(_ raw: String, thread: String?) async throws {
-        struct Send: Encodable { let raw: String; let threadId: String? }
-        try await postJSON("/messages/send", Send(raw: base64url(Data(raw.utf8)), threadId: thread))
+        let b = "telex-upload-\(UUID().uuidString)"
+        let meta = try JSONEncoder().encode(["threadId": thread])
+        var body = Data("--\(b)\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".utf8) + meta
+        body += Data("\r\n--\(b)\r\nContent-Type: message/rfc822\r\n\r\n\(raw)\r\n--\(b)--\r\n".utf8)
+        var req = URLRequest(url: URL(string: "https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=multipart")!)
+        req.httpMethod = "POST"
+        req.setValue("Bearer \(try await token())", forHTTPHeaderField: "Authorization")
+        req.setValue("multipart/related; boundary=\(b)", forHTTPHeaderField: "Content-Type")
+        req.httpBody = body
+        do {
+            _ = try await Self.send(req)
+        } catch Status.code(401, let b) {
+            access = nil
+            throw Status.code(401, b)
+        }
+    }
+
+    /// A file's bytes. Small files already came with the message.
+    func file(_ a: Attachment) async throws -> Data {
+        if let d = a.data { return d }
+        guard let id = a.id else { return Data() }
+        struct Body: Decodable { let data: String }
+        let b: Body = try await get("/messages/\(a.message)/attachments/\(id)", [])
+        return Data(base64url: b.data) ?? Data()
     }
 
     /// Adds and removes labels on every message in a thread.

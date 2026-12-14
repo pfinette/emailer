@@ -144,4 +144,73 @@ final class TelexTests: XCTestCase {
         XCTAssertFalse(other.mine(["p@rdcl.is"]))
         XCTAssertEqual(Conversation(id: "t", history: "1", letters: [alias, other]).senders(me: []), "me, Lena")
     }
+
+    func testNestedAndNumberedListsGoOutAsHtmlLists() {
+        let html = Outgoing.html("Two things:\n1. Screen\n2. Lunch\n  - vegetarian\n  - vegan\n3. Done\nThanks", [])
+        XCTAssertEqual(html, "<div>Two things:</div><ol><li>Screen</li><li>Lunch</li><ul><li>vegetarian</li><li>vegan</li></ul><li>Done</li></ol><div>Thanks</div>")
+        XCTAssertEqual(Outgoing.html("- a\n1. b", []), "<ul><li>a</li></ul><ol><li>b</li></ol>")
+    }
+
+    func testForwardCarriesGmailsHeaderAndTheText() {
+        var l = letter("1", "Lena <lena@esade.edu>", at: 1)
+        l.to = "p@rdcl.is"
+        l.subject = "Dates"
+        l.text = "Thursday."
+        let q = Quote(l, forward: true)
+        let plain = Outgoing.plain("FYI", [], quote: q)
+        XCTAssertTrue(plain.contains("---------- Forwarded message ---------\r\nFrom: Lena <lena@esade.edu>\r\n"))
+        XCTAssertTrue(plain.hasSuffix("Subject: Dates\r\nTo: p@rdcl.is\r\n\r\nThursday.\r\n"))
+        XCTAssertFalse(Outgoing.quoted(q).contains("<blockquote"))
+    }
+
+    func testFilesGoOutAsMixedParts() {
+        let f = Attachment(name: "Zürich \"plan\".pdf", type: "application/pdf", data: Data("PDF".utf8))
+        let raw = Outgoing.mime(to: [Address(name: "", email: "a@x.com")], cc: [], subject: "S", body: "Hi", signOff: [], files: [f], boundary: "B")
+        XCTAssertTrue(raw.contains("Content-Type: multipart/mixed; boundary=\"mixed-B\"\r\n\r\n--mixed-B\r\nContent-Type: multipart/alternative; boundary=\"B\""))
+        XCTAssertTrue(raw.contains("Content-Type: application/pdf; name=\"=?UTF-8?B?"))
+        XCTAssertTrue(raw.contains("\r\n\r\nUERG\r\n--mixed-B--\r\n"))
+    }
+
+    func testFileNamesFromMailStayInTheirFolder() {
+        XCTAssertEqual(safeName("../../etc/passwd"), "file..-..-etc-passwd")
+        XCTAssertEqual(safeName(".hidden"), "file.hidden")
+        XCTAssertEqual(safeName(""), "file")
+        XCTAssertEqual(safeName("agenda.pdf"), "agenda.pdf")
+    }
+
+    private func enter(_ s: String) -> String? {
+        let caret = (s as NSString).range(of: "|").location
+        let text = (s as NSString).replacingCharacters(in: NSRange(location: caret, length: 1), with: "")
+        return ListEdit.newline(in: text, at: caret).map(applied(text))
+    }
+
+    private func tab(_ s: String, outdent: Bool = false) -> String? {
+        let caret = (s as NSString).range(of: "|").location
+        let text = (s as NSString).replacingCharacters(in: NSRange(location: caret, length: 1), with: "")
+        return ListEdit.indent(in: text, at: caret, outdent: outdent).map(applied(text))
+    }
+
+    private func applied(_ text: String) -> (ListEdit.Edit) -> String {
+        { e in
+            let out = (text as NSString).replacingCharacters(in: e.range, with: e.text) as NSString
+            return out.replacingCharacters(in: NSRange(location: e.caret, length: 0), with: "|")
+        }
+    }
+
+    func testReturnContinuesAndEndsLists() {
+        XCTAssertEqual(enter("- milk|"), "- milk\n- |")
+        XCTAssertEqual(enter("  9) ninth|"), "  9) ninth\n  10) |")
+        XCTAssertEqual(enter("- milk| and eggs"), "- milk\n- | and eggs")
+        XCTAssertEqual(enter("- milk\n  - |\nafter"), "- milk\n|\nafter")
+        XCTAssertNil(enter("plain|"))
+        XCTAssertNil(enter("|- at the start"))
+        XCTAssertNil(enter("---|"))
+    }
+
+    func testTabNestsListItems() {
+        XCTAssertEqual(tab("- mi|lk"), "  - mi|lk")
+        XCTAssertEqual(tab("  - mi|lk", outdent: true), "- mi|lk")
+        XCTAssertNil(tab("plain|"))
+        XCTAssertNil(tab("- milk|", outdent: true))
+    }
 }

@@ -170,10 +170,10 @@ private struct ThreadView: View {
             VStack(spacing: 0) {
                 Headline(text: c.subject.isEmpty ? "(no subject)" : c.subject, size: 22)
                 if let r = d.reply {
-                    // Half the window for the reply, the rest for the thread under it.
+                    // The reply takes what it needs, up to three quarters of the window. The thread gets the rest.
                     GeometryReader { g in
                         VStack(spacing: 0) {
-                            Composer(c: d, d: r, isReply: true).frame(height: max(300, g.size.height * 0.55))
+                            Composer(c: d, d: r, isReply: true, cap: g.size.height * 0.75)
                             MailWeb(html: Page.html(c, me: d.mine), remote: d.images == c.id, expand: d.expand, focus: false)
                         }
                     }
@@ -210,6 +210,8 @@ private struct MailWeb: NSViewRepresentable {
 @MainActor
 enum Mailroom {
     static var expanded = 0
+    /// A click on a file name in the page.
+    static var onFile: ((String, Int) -> Void)?
     private static var shown = ""
     private static var remote = false
     private static var pending: (String, Bool)?
@@ -258,6 +260,11 @@ enum Mailroom {
             if action.navigationType == .linkActivated, let url = action.request.url, ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") {
                 NSWorkspace.shared.open(url)
             }
+            // A file name in the page, as telex-file:<message>/<index>.
+            if let url = action.request.url, url.scheme == "telex-file" {
+                let p = url.absoluteString.dropFirst("telex-file:".count).split(separator: "/")
+                if p.count == 2, let i = Int(p[1]) { await MainActor.run { Mailroom.onFile?(String(p[0]), i) } }
+            }
             return action.request.url?.scheme == "about" ? .allow : .cancel
         }
 
@@ -285,6 +292,7 @@ private struct Footer: View {
                             if c.letters.contains(where: { $0.html != nil }) {
                                 Hint(key: "I", label: d.images == c.id ? "No images" : "Images") { d.toggleImages() }
                             }
+                            if !d.files.isEmpty { Hint(key: "Space", label: "Files") { d.peek() }.help("⌘S saves them to Downloads") }
                         }
                         Color.clear.frame(width: 0, height: 0)
                     }
@@ -295,12 +303,28 @@ private struct Footer: View {
                 if d.mode == .read {
                     Hint(key: "R", label: "Reply") { d.startReply(all: false) }
                     Hint(key: "A", label: "Reply all") { d.startReply(all: true) }
-                } else {
+                    Hint(key: "F", label: "Forward") { d.startForward() }
+                } else if d.mode == .list {
                     Hint(key: "Z", label: "Undo") { d.undo() }
+                    Hint(key: "C", label: "Compose") { d.newMail() }
                 }
             }
         }
         .padding(.horizontal, Theme.margin)
         .frame(height: 68)
+    }
+}
+
+/// New mail in its own window: the headline, then the composer with To, Cc, Bcc and Subject.
+struct NewMail: View {
+    @ObservedObject var c: Desk
+    @ObservedObject var d: Draft
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Headline(text: "New mail", size: 22)
+            Composer(c: c, d: d, isReply: false)
+        }
+        .background(Theme.body)
     }
 }

@@ -44,13 +44,13 @@ final class LetterTests: XCTestCase {
               {"mimeType":"text/plain","headers":[{"name":"Content-Type","value":"text/plain; charset=\\"ISO-8859-1\\""}],"body":{"data":"\(latin)"}},
               {"mimeType":"text/html","body":{"data":"\(b64("<b>hi</b>"))"}}
             ]},
-            {"mimeType":"application/pdf","filename":"agenda.pdf","body":{}}
+            {"mimeType":"application/pdf","filename":"agenda.pdf","body":{"attachmentId":"att1"}}
           ]}}
         """
         let l = Letter(try JSONDecoder().decode(GmailMessage.self, from: Data(json.utf8)))
         XCTAssertEqual(l.text, "Grüße")
         XCTAssertEqual(l.html, "<b>hi</b>")
-        XCTAssertEqual(l.attachments, ["agenda.pdf"])
+        XCTAssertEqual(l.attachments, [Attachment(name: "agenda.pdf", type: "application/pdf", message: "m1", id: "att1")])
         XCTAssertEqual(l.messageID, "<a@b>")
         XCTAssertEqual(l.labels, ["INBOX", "UNREAD"])
         XCTAssertEqual(l.snippet, "Gr's & more")

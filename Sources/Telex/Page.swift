@@ -13,7 +13,9 @@ enum Page {
             return "<details class=m\(open ? " open" : "")><summary><span class=from>\(e(l.mine(me) ? "me" : senderName(l.from)))</span>"
                 + "<span class=snip>\(e(l.snippet))</span><span class=when>\(e(when(l.at)))</span></summary>"
                 + "<div class=meta>\(e(recipients(l, me)))</div>"
-                + (l.attachments.isEmpty ? "" : "<div class=meta>Attachments: \(e(l.attachments.joined(separator: ", ")))</div>")
+                + (l.attachments.isEmpty ? "" : "<div class=meta>Attachments: " + l.attachments.indices.map { i in
+                    "<a href=\"telex-file:\(e(l.id))/\(i)\">\(e(l.attachments[i].name))</a>"
+                }.joined(separator: ", ") + "</div>")
                 + body(l) + "</details>"
         }
         return "<!doctype html><meta charset=utf-8><style>\(css)</style>" + mails.joined()

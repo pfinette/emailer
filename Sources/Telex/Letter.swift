@@ -16,7 +16,7 @@ struct Letter: Sendable, Equatable {
     var at = Date(timeIntervalSince1970: 0)
     var text: String?
     var html: String?
-    var attachments: [String] = []
+    var attachments: [Attachment] = []
     var labels: Set<String> = []
     /// Gmail's first line of the body, as plain text.
     var snippet = ""
@@ -27,6 +27,16 @@ extension Letter {
     func mine(_ me: Set<String>) -> Bool {
         labels.contains("SENT") || addresses(from).contains { me.contains($0.email.lowercased()) }
     }
+}
+
+/// A file on a message, or one attached from disk. Gmail sends small files inline and larger ones by id.
+struct Attachment: Sendable, Equatable {
+    var name: String
+    var type: String
+    /// The message it came on, for Gmail's attachment call. Empty for a file from disk.
+    var message = ""
+    var id: String?
+    var data: Data?
 }
 
 /// A Gmail thread: its messages oldest first, without drafts and trashed messages.
@@ -76,7 +86,7 @@ struct Conversation: Identifiable, Equatable, Sendable {
 /// Gmail's message resource in `format=full`.
 struct GmailMessage: Decodable {
     struct Header: Decodable { let name: String; let value: String }
-    struct Body: Decodable { let data: String? }
+    struct Body: Decodable { let data: String?; let attachmentId: String? }
     struct Part: Decodable {
         let mimeType: String?
         let filename: String?
@@ -121,7 +131,8 @@ extension Letter {
     private mutating func take(_ p: GmailMessage.Part) {
         let type = (p.mimeType ?? "").lowercased()
         if let name = p.filename, !name.isEmpty {
-            attachments.append(name)
+            attachments.append(Attachment(name: name, type: type.isEmpty ? "application/octet-stream" : type, message: id,
+                                          id: p.body?.attachmentId, data: p.body?.data.flatMap { Data(base64url: $0) }))
         } else if let data = p.body?.data, let bytes = Data(base64url: data) {
             let s = decode(bytes, charset: charset(header(p.headers, "Content-Type")))
             if type == "text/plain", text == nil { text = s }
