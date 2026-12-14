@@ -1,4 +1,5 @@
 import XCTest
+import AppKit
 @testable import Telex
 
 final class TelexTests: XCTestCase {
@@ -248,8 +249,10 @@ final class TelexTests: XCTestCase {
         l.html = "<div>Hi Vincent,<br><br>Answers below.<br><br>Thank you,<table><tr><td><b>radical</b> Mafe</td></tr></table></div>"
         let c = { Page.html(Conversation(id: "t", history: "1", letters: [l]), me: []) }
         XCTAssertTrue(c().contains("<div class=text>"))
+        XCTAssertTrue(Page.html(Conversation(id: "t", history: "1", letters: [l]), me: [], flip: true).contains("<iframe"))
         l.bulk = true
         XCTAssertTrue(c().contains("<iframe"))
+        XCTAssertTrue(Page.html(Conversation(id: "t", history: "1", letters: [l]), me: [], flip: true).contains("<div class=text>"))
         l.bulk = false
         l.text = "View in browser"
         l.html = "<style>td{color:red}</style><table><tr><td>Your claim for March was processed and paid in full today</td></tr></table>"
@@ -262,5 +265,20 @@ final class TelexTests: XCTestCase {
         XCTAssertFalse(Desk.matches("Forward", "r"))
         XCTAssertTrue(Desk.matches("Go to spam-ish", "spam"))
         XCTAssertTrue(Desk.matches("Mark unread", ""))
+    }
+
+    @MainActor func testCaretStandsOnTheBaseline() {
+        let tv = NSTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 30))
+        let font = NSFont.systemFont(ofSize: 15)
+        tv.font = font
+        tv.string = "This"
+        let lm = tv.layoutManager!, tc = tv.textContainer!
+        let f = Caret.frame(lm, tc, font, at: 4, origin: tv.textContainerOrigin)
+        let glyphs = lm.boundingRect(forGlyphRange: NSRange(location: 0, length: 4), in: tc)
+        let baseline = tv.textContainerOrigin.y + lm.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil).minY + lm.defaultBaselineOffset(for: font)
+        XCTAssertEqual(f.maxY, baseline + 4, accuracy: 0.5)
+        XCTAssertEqual(f.minX, (tv.textContainerOrigin.x + glyphs.maxX).rounded(), accuracy: 1)
+        XCTAssertLessThan(f.minY, baseline - font.capHeight)
+        XCTAssertEqual(Caret.frame(lm, tc, font, at: 0, origin: .zero).minX, tc.lineFragmentPadding, accuracy: 1)
     }
 }

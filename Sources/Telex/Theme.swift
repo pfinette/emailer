@@ -8,6 +8,7 @@ enum Theme {
     static let bodyNS = dynNS(0xF3F3F1, 0x2E2E2C)
     static let body = Color(nsColor: bodyNS)
     static let ink = dyn(0x222220, 0xDEDDD7)
+    static let inkNS = dynNS(0x222220, 0xDEDDD7)
     static let soft = dyn(0x62625E, 0xA6A59E)
     /// The selected mail.
     static let sel = dyn(0xE7E7E3, 0x393936)

@@ -51,6 +51,8 @@ final class Desk: ObservableObject {
     private var aliases: [String: String] = [:]
     /// The thread whose remote images are showing, after I.
     @Published private(set) var images: String?
+    /// The thread H shows the other way round: text where Telex picked HTML, or HTML where it picked text.
+    @Published private(set) var flipped: String?
     private var gmail: Gmail?
     private var undos: [(act: Act, label: String, items: [(c: Conversation, at: Int)])] = []
     /// The other views' rows, kept while you're elsewhere, and every thread read so far, so an unchanged one is never read twice.
@@ -248,6 +250,9 @@ final class Desk: ObservableObject {
                 add("Quick Look the files", "Space") { $0.peek() }
                 add("Save the files to Downloads", "⌘S") { $0.saveFiles() }
             }
+            if t.letters.contains(where: { $0.html != nil && $0.text != nil }) {
+                add(flipped == t.id ? "Show as Telex chose" : "Show the other version, text or HTML", "H") { $0.toggleView() }
+            }
             add("Expand every mail", ";") { $0.expandAll() }
         }
         add("Compose", "C") { $0.newMail() }
@@ -375,6 +380,12 @@ final class Desk: ObservableObject {
     func toggleImages() {
         guard mode != .list, let c = current else { return }
         images = images == c.id ? nil : c.id
+    }
+
+    /// H, for mail Telex shows the wrong way. Every other thread keeps Telex's choice.
+    func toggleView() {
+        guard mode != .list, let c = current else { return }
+        flipped = flipped == c.id ? nil : c.id
     }
 
     func expandAll() {

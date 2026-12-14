@@ -42,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let host = NSHostingView(rootView: RootView(d: desk))
         host.sizingOptions = []
         window.contentView = host
+        Caret.install()
         if !window.setFrameUsingName("main") { window.center() }
         // A demo run for screenshots leaves the keyboard where it is.
         if desk.demo { window.orderFrontRegardless() } else { window.makeKeyAndOrderFront(nil); NSApp.activate() }
@@ -178,6 +179,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case (_, "c"): d.newMail(); composer?.makeKeyAndOrderFront(nil)
         case (49, _) where !list && !d.files.isEmpty: d.peek()
         case (_, "i"): d.toggleImages()
+        case (_, "h"): d.toggleView()
         default: return false
         }
         return true

@@ -6,7 +6,7 @@ import Foundation
 
 enum Page {
     /// `me` holds my addresses, lowercased.
-    static func html(_ c: Conversation, me: Set<String>) -> String {
+    static func html(_ c: Conversation, me: Set<String>, flip: Bool = false) -> String {
         let newest = c.letters.last?.id
         let mails = c.letters.reversed().map { l in
             let open = l.id == newest || l.labels.contains("UNREAD")
@@ -16,15 +16,16 @@ enum Page {
                 + (l.attachments.isEmpty ? "" : "<div class=meta>Attachments: " + l.attachments.indices.map { i in
                     "<a href=\"telex-file:\(e(l.id))/\(i)\">\(e(l.attachments[i].name))</a>"
                 }.joined(separator: ", ") + "</div>")
-                + body(l) + "</details>"
+                + body(l, flip: flip) + "</details>"
         }
         return "<!doctype html><meta charset=utf-8><style>\(css)</style>" + mails.joined()
     }
 
     /// Plain text reads best for mail people write, signature tables and all. Mail sent to a list shows its
     /// HTML, and so does mail whose text part is a stub of what the HTML says.
-    private static func body(_ l: Letter) -> String {
-        if let t = l.text, !l.bulk, !stub(t, of: l.html) { return "<div class=text>\(text(t))</div>" }
+    /// With `flip`, a mail that has both shows the one Telex didn't pick.
+    private static func body(_ l: Letter, flip: Bool = false) -> String {
+        if let t = l.text, (!l.bulk && !stub(t, of: l.html)) != (flip && l.html != nil) { return "<div class=text>\(text(t))</div>" }
         // No allow-scripts: the frame runs nothing. Same origin lets Telex write the mail in and size the frame.
         if let h = l.html, !blank(h) { return "<iframe sandbox=\"allow-same-origin allow-popups allow-popups-to-escape-sandbox\" data-mail=\"\(e(h))\"></iframe>" }
         return "<div class=\"text none\">\(l.attachments.isEmpty ? "No text." : "No text, only the files above.")</div>"

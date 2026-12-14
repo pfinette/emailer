@@ -157,8 +157,8 @@ actor Gmail {
     func list(_ label: String? = nil, q: String? = nil) async throws -> [(id: String, history: String)] {
         struct Ref: Decodable { let id: String; let historyId: String }
         struct List: Decodable { let threads: [Ref]? }
-        // shortcut: one page of 100 threads; page through if a view ever holds more.
-        var items = [URLQueryItem(name: "maxResults", value: "100")]
+        // shortcut: one page of 100 threads in a view and 30 in a search; page through if that ever falls short.
+        var items = [URLQueryItem(name: "maxResults", value: q == nil ? "100" : "30")]
         if let label { items.append(.init(name: "labelIds", value: label)) }
         if let q { items.append(.init(name: "q", value: q)) }
         let l: List = try await get("/threads", items)
@@ -194,12 +194,18 @@ actor Gmail {
     /// Nil when the thread is gone or holds only drafts and trash.
     private func thread(_ id: String) async throws -> Conversation? {
         struct Thread: Decodable { let id: String; let historyId: String; let messages: [GmailMessage]? }
-        do {
-            let t: Thread = try await get("/threads/\(id)", [.init(name: "format", value: "full")])
-            return Conversation(id: t.id, history: t.historyId, messages: t.messages ?? [])
-        } catch Status.code(404, _) {
-            return nil
+        // Reading many threads at once, as a search does, runs into Gmail's per-second limit. Wait and try again.
+        for wait in [1.0, 2, 4, 8] {
+            do {
+                let t: Thread = try await get("/threads/\(id)", [.init(name: "format", value: "full")])
+                return Conversation(id: t.id, history: t.historyId, messages: t.messages ?? [])
+            } catch Status.code(404, _) {
+                return nil
+            } catch Status.busy(let after) {
+                try await Task.sleep(for: .seconds(min(after ?? wait, 10)))
+            }
         }
+        throw Status.busy(nil)
     }
 
     /// Send a raw RFC 5322 message. A reply names its thread so Gmail files it there.
