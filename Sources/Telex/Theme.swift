@@ -24,9 +24,8 @@ enum Theme {
     static let sheet = dyn(0xFAFAF8, 0x363633)
     /// The highlighter ink behind the selected thread, Dodo's swipe and Dodo's marker. Translucent, so overlaps darken.
     static let marker = Color(nsColor: dynNS(0xF7883A, 0xFF6A14, alpha: 0.3, 0.55))
-    /// Dodo's orange and ink on it, the same in both themes.
-    static let signal = Color(nsColor: rgb(0xEC5B13))
-    static let signalInk = Color(nsColor: rgb(0x231F20))
+    /// Send's fill, Dodo's orange taken deep enough for white text (4.7:1), the same in both themes.
+    static let signal = Color(nsColor: rgb(0xC94B0D))
 
     /// Text starts this far in. Selections reach 12 further out.
     static let margin: CGFloat = 36
@@ -36,6 +35,10 @@ enum Theme {
 
     static func sans(_ size: CGFloat) -> Font {
         akkurat ? .custom("Akkurat-Regular", fixedSize: size) : .system(size: size).monospacedDigit()
+    }
+
+    static func bold(_ size: CGFloat) -> Font {
+        akkurat ? .custom("Akkurat-Bold", fixedSize: size) : .system(size: size, weight: .bold)
     }
 
     /// Akkurat sits high in its line box. This much lower, its capitals are centered.
@@ -142,7 +145,7 @@ struct SendKey: View {
                 Text("Send")
             }
             .font(Theme.sans(13))
-            .foregroundStyle(Theme.signalInk)
+            .foregroundStyle(.white)
             .fixedSize()
             .offset(y: Theme.drop(13))
             .padding(.horizontal, 14)

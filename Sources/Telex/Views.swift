@@ -195,7 +195,7 @@ private struct Loading: View {
 
     var body: some View {
         VStack(spacing: 18) {
-            Text("Telex").font(Theme.sans(48)).tracking(-1).foregroundStyle(Theme.ink)
+            Text("Telex").font(Theme.bold(48)).tracking(-1).foregroundStyle(Theme.ink)
                 .padding(.horizontal, 10)
                 .background {
                     ZStack {
