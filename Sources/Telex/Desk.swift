@@ -14,6 +14,8 @@ final class Desk: ObservableObject {
     enum Phase { case starting, needClient, needSignIn, signingIn, ready }
     enum Mode { case list, read, reply }
 
+    /// Opens the keys sheet, which the app delegate owns.
+    var onKeys: (() -> Void)?
     @Published private(set) var phase = Phase.starting
     /// The view on screen: the inbox, or one of the quiet group.
     @Published private(set) var box = Box.inbox
@@ -275,6 +277,7 @@ final class Desk: ObservableObject {
         add("Deliver now", "⌘R") { $0.deliverNow() }
         if mode == .list, !archives, !rows.isEmpty { add("Trash all in \(box.title)", "⌘⌫") { $0.trashAll() } }
         add("Undo", "Z") { $0.undo() }
+        add("Keys", "?") { $0.onKeys?() }
         return c
     }
 

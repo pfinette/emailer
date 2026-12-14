@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var window: NSWindow!
     /// The new mail window, while there is a new mail.
     private var composer: NSWindow?
+    private var keys: NSWindow?
     /// When g was pressed, for g i, g s and the other views.
     private var gAt: Date?
     private var watch: AnyCancellable?
@@ -53,7 +54,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         Mailroom.onFile = { [weak desk] m, i in desk?.peek(message: m, index: i) }
         watch = desk.$compose.receive(on: RunLoop.main).sink { [weak self] d in self?.showNewMail(d) }
+        desk.onKeys = { [weak self] in self?.showKeys() }
         desk.demoStart()
+        if ProcessInfo.processInfo.environment["TELEX_DEMO"] == "keys" { showKeys() }
     }
 
     /// Opens a window for each new mail and closes it once the mail is sent or dropped.
@@ -114,6 +117,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
+    /// Every key, in a window of its own so it can stay open beside the inbox.
+    @objc private func showKeys() {
+        if keys == nil {
+            let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+            w.title = "Keys"
+            w.titleVisibility = .hidden
+            w.titlebarAppearsTransparent = true
+            w.isMovableByWindowBackground = true
+            w.backgroundColor = Theme.bodyNS
+            w.isReleasedWhenClosed = false
+            w.contentView = NSHostingView(rootView: KeysSheet())
+            w.setContentSize(w.contentView!.fittingSize)
+            w.center()
+            keys = w
+        }
+        if desk.demo { keys?.orderFrontRegardless() } else { keys?.makeKeyAndOrderFront(nil) }
+    }
+
     private struct Press: Sendable {
         let code: UInt16
         let chars: String
@@ -126,6 +147,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func key(_ e: Press) -> Bool {
         let d = desk
         let cmd = e.flags.contains(.command)
+        if NSApp.keyWindow === keys, e.code == 53 || e.chars == "?" || cmd && e.chars == "/" { keys?.close(); return true }
+        if cmd, e.chars == "/" { showKeys(); return true }
         let draft = NSApp.keyWindow === composer ? d.compose : NSApp.keyWindow === window && d.mode == .reply ? d.reply : nil
         if let r = draft {
             switch (e.code, e.chars.lowercased(), cmd) {
@@ -188,6 +211,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case (_, "h"): d.toggleView()
         case (_, "n"): d.pick(1)
         case (_, "p"): d.pick(-1)
+        case (_, "?"): showKeys()
         default: return false
         }
         return true
@@ -244,17 +268,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let help = NSMenu(title: "Help")
+        help.addItem(withTitle: "Keys", action: #selector(showKeys), keyEquivalent: "/").target = self
         let window = NSMenu(title: "Window")
         window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         window.addItem(.separator())
         window.addItem(withTitle: "Inbox", action: #selector(showInbox), keyEquivalent: "0").target = self
-        for menu in [app, file, edit, window] {
+        for menu in [app, file, edit, window, help] {
             let item = NSMenuItem()
             item.submenu = menu
             bar.addItem(item)
         }
         NSApp.mainMenu = bar
         NSApp.windowsMenu = window
+        NSApp.helpMenu = help
     }
 }
 
