@@ -16,6 +16,11 @@ final class Desk: ObservableObject {
 
     /// Opens the keys sheet, which the app delegate owns.
     var onKeys: (() -> Void)?
+    /// A cover over the views at launch and after ten minutes away, so opening Telex shows no mail.
+    /// Post's dot and esc lift it. Search and new mail work under it.
+    @Published private(set) var covered: Bool
+    private var awaySince: Date?
+    var showsCover: Bool { covered && search == nil && phase == .ready }
     @Published private(set) var phase = Phase.starting
     /// The view on screen: the inbox, or one of the quiet group.
     @Published private(set) var box = Box.inbox
@@ -88,6 +93,7 @@ final class Desk: ObservableObject {
 
     init() {
         delivered = UserDefaults.standard.object(forKey: "delivered") as? Date ?? Date()
+        covered = !demo || ProcessInfo.processInfo.environment["TELEX_DEMO"] == "cover"
         // Files opened in Quick Look live only until the next launch.
         try? FileManager.default.removeItem(at: Self.cache)
         book = Book(demo: demo)
@@ -99,7 +105,10 @@ final class Desk: ObservableObject {
         }
         timer?.tolerance = 10
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { [weak self] in self?.refresh() }
+            MainActor.assumeIsolated { [weak self] in self?.cameBack(); self?.refresh() }
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { [weak self] in self?.awaySince = Date() }
         }
     }
 
@@ -282,7 +291,19 @@ final class Desk: ObservableObject {
     }
 
     /// The inbox list, from wherever you were, except mid-reply.
+    /// Ten minutes in the background bring the cover back, unless a reply is open.
+    private func cameBack() {
+        if let a = awaySince, Date().timeIntervalSince(a) > 600, mode != .reply { covered = true }
+        awaySince = nil
+    }
+
+    func uncover() {
+        covered = false
+        awaySince = nil
+    }
+
     func showInbox() {
+        uncover()
         guard mode != .reply else { return }
         if box != .inbox || search != nil { return go(.inbox) }
         mode = .list

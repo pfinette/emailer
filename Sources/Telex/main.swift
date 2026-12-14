@@ -100,11 +100,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     /// telex://inbox, from a click on Post's dot: the inbox, read fresh. A reply in progress stays as it is.
-    /// On a cold start the link arrives before the window exists, and launch opens the inbox anyway.
+    /// On a cold start the link can arrive before the window exists, so showInbox() tolerates a missing window.
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard window != nil else { return }
-        showInbox()
         if urls.contains(where: { $0.host == "inbox" }) { desk.showInbox() }
+        showInbox()
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
@@ -176,6 +175,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         if cmd, e.chars == "k" { d.openPalette(); return true }
         if cmd, e.chars == "l" { d.signInMail(); return true }
+        if d.showsCover {
+            // Only keys that show no mail. Everything else waits until esc lifts the cover.
+            guard e.flags.isDisjoint(with: [.command, .control, .option]), !e.repeats else { return false }
+            switch (e.code, e.chars) {
+            case (53, _): d.uncover()
+            case (_, "c"): d.newMail(); composer?.makeKeyAndOrderFront(nil)
+            case (_, "/"): d.openPalette(find: true)
+            case (_, "?"): showKeys()
+            default: return false
+            }
+            return true
+        }
         if cmd, e.chars == "s", d.mode == .read { d.saveFiles(); return true }
         if cmd, e.chars == "r", e.flags.isDisjoint(with: [.shift, .option, .control]) { d.deliverNow(); return true }
         if cmd, e.code == 51 { d.trashAll(); return true }

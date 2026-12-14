@@ -12,7 +12,13 @@ struct RootView: View {
         VStack(spacing: 0) {
             Alerts(d: d).frame(height: 28).padding(.bottom, 10)
             Screen(d: d).frame(maxHeight: .infinity)
-            if d.mode == .reply, let r = d.reply { ComposerBar(c: d, d: r, isReply: true) } else { Footer(d: d) }
+            if d.mode == .reply, let r = d.reply {
+                ComposerBar(c: d, d: r, isReply: true)
+            } else if d.showsCover {
+                CoverFooter(d: d)
+            } else {
+                Footer(d: d)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.body)
@@ -122,7 +128,7 @@ private struct Screen: View {
     var body: some View {
         switch d.phase {
         case .starting:
-            Loading(what: "the inbox")
+            Loading(line: "Reading the inbox")
         case .needClient:
             Message(head: "Add a client file", sentence: "Save your Google OAuth client as ~/.config/telex/client.json, then reopen Telex.")
         case .needSignIn:
@@ -133,10 +139,12 @@ private struct Screen: View {
             }
         case .signingIn:
             Message(head: "Finish in your browser", sentence: "Telex waits five minutes for Google's consent screen.")
+        case .ready where d.showsCover:
+            Loading(line: "Post dots when mail comes.")
         case .ready where d.mode != .list && d.current != nil:
             ThreadView(d: d)
         case .ready where !d.loaded && d.box == .inbox:
-            Loading(what: "the inbox")
+            Loading(line: "Reading the inbox")
         case .ready:
             VStack(spacing: 0) {
                 ViewMenu(d: d)
@@ -181,8 +189,9 @@ extension Screen {
 }
 
 /// Until the first read arrives: the name on a stroke of the highlighter, and what is being read.
+/// Telex on its swipe, with one line under it: while the inbox loads, and as the cover.
 private struct Loading: View {
-    let what: String
+    let line: String
 
     var body: some View {
         VStack(spacing: 18) {
@@ -195,7 +204,7 @@ private struct Loading: View {
                     }
                     .offset(y: 6)
                 }
-            Text("Reading \(what)").font(Theme.sans(13)).foregroundStyle(Theme.soft)
+            Text(line).font(Theme.sans(13)).foregroundStyle(Theme.soft)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.bottom, 60)
@@ -416,6 +425,24 @@ enum Mailroom {
 }
 
 /// The keys the screen takes, printed. The footer is the manual.
+/// The cover's keys: everything that doesn't show mail, and esc for the inbox.
+private struct CoverFooter: View {
+    @ObservedObject var d: Desk
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Hint(key: "C", label: "New mail") { d.newMail() }
+            Hint(key: "/", label: "Search") { d.openPalette(find: true) }
+            Hint(key: "⌘L", label: "Sign-in mail") { d.signInMail() }
+            Hint(key: "?", label: "Keys") { d.onKeys?() }
+            Spacer(minLength: 0)
+            Hint(key: "esc", label: "Inbox") { d.uncover() }
+        }
+        .padding(.horizontal, Theme.margin)
+        .frame(height: 68)
+    }
+}
+
 private struct Footer: View {
     @ObservedObject var d: Desk
 

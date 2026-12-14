@@ -11,7 +11,8 @@ private let anywhere: Section = ("Anywhere", [
     ("⌘L", "Sign-in mail"),
     ("⌘R", "Deliver the quiet views now"),
     ("Z", "Undo"),
-    ("⌘0", "Bring the inbox back"),
+    ("⌘0", "Bring the window back"),
+    ("esc", "Lift the cover to the inbox"),
     ("?", "These keys"),
 ])
 
