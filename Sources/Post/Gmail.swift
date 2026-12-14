@@ -153,7 +153,7 @@ actor Gmail {
         return (list.messages ?? []).map(\.id)
     }
 
-    /// The ids still unread in the inbox. Mail read in Telex or Gmail drops out, and so does the dot.
+    /// The ids still unread in the inbox. Mail read in Dart or Gmail drops out, and so does the dot.
     func stillUnread(_ ids: [String]) async throws -> Set<String> {
         _ = try await token()
         var refs = ids.makeIterator()

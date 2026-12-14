@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 
 // The mail carrier: the schedule and the Gmail connection. Each round notes new
-// unread inbox mail, and the dot shows until Telex opens it. A 30-second timer and
+// unread inbox mail, and the dot shows until Dart opens it. A 30-second timer and
 // the wake notification check whether a round is due.
 
 /// What survives a restart, in ~/.config/post/state.json. Older files with a `rows` key still load.
@@ -14,7 +14,7 @@ struct Saved: Codable {
     var early: Int
     /// Ids the last round's search listed. Rounds overlap, and these keep the overlap from counting mail twice.
     var seen: [String]?
-    /// Unread inbox mail delivered and not yet handed to Telex. The dot shows while it holds any.
+    /// Unread inbox mail delivered and not yet handed to Dart. The dot shows while it holds any.
     var waiting: [String]?
 }
 
@@ -113,11 +113,11 @@ final class Carrier: ObservableObject {
         tick()
     }
 
-    /// A click on the dot: Telex opens on the inbox, and the dot goes. Without Telex, Gmail opens in the browser.
+    /// A click on the dot: Dart opens on the inbox, and the dot goes. Without Dart, Gmail opens in the browser.
     func handOff() {
         saved.waiting = []
         save()
-        if !NSWorkspace.shared.open(URL(string: "telex://inbox")!) {
+        if !NSWorkspace.shared.open(URL(string: "dart://inbox")!) {
             NSWorkspace.shared.open(URL(string: "https://mail.google.com/mail/")!)
         }
     }
@@ -154,7 +154,7 @@ final class Carrier: ObservableObject {
     }
 
     /// Drops waiting mail that was read, archived or deleted elsewhere. Runs at launch, on wake and on every
-    /// tick between rounds, so mail answered in Telex or Gmail takes the dot with it. A failed check keeps it all.
+    /// tick between rounds, so mail answered in Dart or Gmail takes the dot with it. A failed check keeps it all.
     private func recheck() {
         guard let gmail, let ids = saved.waiting, !ids.isEmpty, !checking else { return }
         checking = true

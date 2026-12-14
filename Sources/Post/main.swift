@@ -3,7 +3,7 @@ import Combine
 import SwiftUI
 
 // Post: Gmail checked on a schedule. Post is a posthorn in the menu bar that dots
-// when new mail arrived. A click on the dot opens Telex on the inbox.
+// when new mail arrived. A click on the dot opens Dart on the inbox.
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation, NSMenuDelegate {
@@ -64,7 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     /// The posthorn dots while new mail waits and dims while Gmail can't be reached.
-    /// While it dots, a click opens Telex instead of the menu.
+    /// While it dots, a click opens Dart instead of the menu.
     private func syncStatus() {
         status.button?.image = carrier.waiting ? MenuHorn.waiting : MenuHorn.plain
         status.menu = carrier.waiting ? nil : menu
@@ -88,17 +88,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         NSApp.mainMenu = bar
     }
 
-    /// Click the posthorn for a menu, or for Telex while it dots.
+    /// Click the posthorn for a menu, or for Dart while it dots.
     private func installStatus() {
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         // A saved name lets macOS keep the icon where it was dragged, across launches and reinstalls.
         status.autosaveName = "post"
         status.button?.setAccessibilityLabel("Post")
         status.button?.target = self
-        status.button?.action = #selector(openTelex)
+        status.button?.action = #selector(openDart)
         menu = NSMenu()
         menu.delegate = self
-        menu.addItem(withTitle: "Open Telex", action: #selector(openTelex), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Open Dart", action: #selector(openDart), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Fetch Now", action: #selector(fetchNow), keyEquivalent: "").target = self
         menu.addItem(.separator())
         headline = menu.addItem(withTitle: "", action: nil, keyEquivalent: "")
@@ -133,7 +133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     @objc private func setEvery(_ item: NSMenuItem) { carrier.setEvery(item.tag) }
     @objc private func fetchNow() { carrier.fetchNow() }
-    @objc private func openTelex() { carrier.handOff() }
+    @objc private func openDart() { carrier.handOff() }
 }
 
 /// Shows the window while a sign-in needs it, and hides it otherwise.

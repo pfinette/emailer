@@ -28,7 +28,7 @@ func clock(_ d: Date?) -> String {
 }
 
 /// The menu bar posthorn, a template image so macOS tints it like its own icons.
-/// It never shows time. A dot means new mail waits for Telex.
+/// It never shows time. A dot means new mail waits for Dart.
 enum MenuHorn {
     static let plain = draw(dot: false)
     static let waiting = draw(dot: true)

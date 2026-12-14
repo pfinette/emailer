@@ -8,14 +8,14 @@ Post is a small macOS app that keeps you out of your inbox. Once an hour (or eve
 
 I have a bad email habit. My Gmail tab sits open all day, and I check it far more often than any inbox deserves. The standard advice – do email a few times a day – never stuck, because the tab is always one click away. Post moves my inbox out of reach. It looks for new mail on a schedule and says so with a dot, and I go to the mail only when the dot is there.
 
-Versions up to 0.7 listed each round and let me read, reply and write in Post itself. In 0.8 that work moved to Telex, a separate mail client of mine, and Post went back to its one job: the timer and the dot.
+Versions up to 0.7 listed each round and let me read, reply and write in Post itself. In 0.8 that work moved to Dart, a separate mail client of mine, and Post went back to its one job: the timer and the dot.
 
 ## How it works
 
 - **Rounds.** Post looks for unread inbox mail since the last round. Mail your Gmail filters move out of the inbox never counts. Rounds land on a fixed grid from midnight, so every 60 minutes means on the hour.
-- **The dot.** New mail puts a dot on the posthorn. Clicking the dot opens `telex://inbox`, which brings Telex up on its inbox, and the dot goes away. Without Telex installed, the click opens Gmail in your browser.
+- **The dot.** New mail puts a dot on the posthorn. Clicking the dot opens `dart://inbox`, which brings Dart up on its inbox, and the dot goes away. Without Dart installed, the click opens Gmail in your browser.
 - **Mail read elsewhere.** Between rounds Post checks whether the mail behind the dot is still unread in the inbox. Once you've read, archived or deleted all of it somewhere else, the dot goes away by itself.
-- **The menu.** Without a dot, a click on the posthorn opens a menu: Open Telex, Fetch Now, the next delivery time, Deliver Every and Quit.
+- **The menu.** Without a dot, a click on the posthorn opens a menu: Open Dart, Fetch Now, the next delivery time, Deliver Every and Quit.
 - **Fetching early.** Fetch Now (⌘R) runs a round right away. Post counts these, and the menu shows how many you fetched early today.
 - **No countdown.** The icon never shows time, because a countdown invites checking. It dims while Gmail can't be reached.
 - **A crowded menu bar.** macOS may tuck a new icon behind its « overflow. ⌘-drag the posthorn out to keep it in view.
