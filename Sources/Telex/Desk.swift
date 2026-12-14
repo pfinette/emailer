@@ -592,6 +592,7 @@ final class Desk: ObservableObject {
         d.quote = Quote(l)
         d.from = replyFrom(l, aliases: aliases, account: email)
         d.signOff = Self.signOff()
+        d.footer = Self.footer(from: d.from, wroteBefore: c.letters.contains { $0.labels.contains("SENT") })
         reply = d
         mode = .reply
         markRead()
@@ -609,6 +610,8 @@ final class Desk: ObservableObject {
         d.files = l.attachments
         d.from = replyFrom(l, aliases: aliases, account: email)
         d.signOff = Self.signOff()
+        // A forward goes to new people, so it always carries the footer.
+        d.footer = Self.footer(from: d.from, wroteBefore: false)
         reply = d
         mode = .reply
         markRead()
@@ -620,6 +623,7 @@ final class Desk: ObservableObject {
         book.load(ask: true)
         let d = Draft()
         d.signOff = Self.signOff()
+        d.footer = Self.footer(from: nil, wroteBefore: false)
         compose = d
     }
 
@@ -643,7 +647,7 @@ final class Desk: ObservableObject {
         let fresh = d === compose
         if fresh { compose = nil } else { reply = nil; mode = current == nil ? .list : .read }
         func mime(_ files: [Attachment]) -> String {
-            Outgoing.mime(to: to, cc: cc, bcc: bcc, from: copy.from, subject: copy.subject, body: copy.body, signOff: copy.signOff,
+            Outgoing.mime(to: to, cc: cc, bcc: bcc, from: copy.from, subject: copy.subject, body: copy.body, signOff: copy.signOff, footer: copy.footer,
                           quote: copy.quote, files: files, inReplyTo: copy.parent?.messageID ?? "", references: copy.parent?.references ?? "")
         }
         if demo { return print(mime(copy.files)) }
@@ -743,6 +747,13 @@ final class Desk: ObservableObject {
 
     private static func signOff() -> [String] {
         Outgoing.signOff((try? String(contentsOf: Paths.signature, encoding: .utf8)) ?? "")
+    }
+
+    /// The footer goes on my first mail in a thread, and only from the account's own address.
+    /// Mail from another address of mine, such as pascal@finette.com, never carries it.
+    private static func footer(from: Address?, wroteBefore: Bool) -> [String] {
+        guard from == nil, !wroteBefore else { return [] }
+        return Outgoing.signOff((try? String(contentsOf: Paths.footer, encoding: .utf8)) ?? "")
     }
 
     // MARK: Plumbing

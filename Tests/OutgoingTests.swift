@@ -55,4 +55,14 @@ final class OutgoingTests: XCTestCase {
         XCTAssertEqual(link.lo, 11)
         XCTAssertEqual(link.hi, 11)
     }
+
+    func testFooterSitsUnderTheSignOffAboveTheQuote() {
+        let footer = ["Pascal Finette, CEO of [radical](https://rdcl.is/)", "[Read the radical Briefing](https://briefing.rdcl.is/)"]
+        let plain = Outgoing.plain("Hi", ["P"], footer: footer)
+        XCTAssertEqual(plain, "Hi\r\n\r\nP\r\n\r\n-- \r\nPascal Finette, CEO of radical <https://rdcl.is/>\r\nRead the radical Briefing <https://briefing.rdcl.is/>\r\n")
+        let html = Outgoing.footerHTML(footer)
+        XCTAssertTrue(html.contains(#"<a style="color:#6b6b76" href="https://rdcl.is/">radical</a>"#))
+        XCTAssertTrue(html.hasPrefix(#"<div><br></div><div class="gmail_signature""#))
+        XCTAssertEqual(Outgoing.footerHTML([]), "")
+    }
 }

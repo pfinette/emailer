@@ -2,7 +2,8 @@ import Foundation
 
 // What Telex sends. The plain part is the markdown as typed, the HTML part is
 // light markup with no font, size or color. Both end in the sign-off, then the
-// quoted mail in Gmail's own format, so Gmail folds it away.
+// footer under "-- " when there is one, then the quoted mail in Gmail's own
+// format, so Gmail folds it away.
 
 /// The mail a reply quotes or a forward carries.
 struct Quote: Equatable {
@@ -49,8 +50,14 @@ enum Outgoing {
         return s
     }
 
-    static func plain(_ body: String, _ signOff: [String], quote: Quote? = nil) -> String {
+    static func plain(_ body: String, _ signOff: [String], footer: [String] = [], quote: Quote? = nil) -> String {
         var lines = signed(body, signOff)
+        // Plain text can't hide a link, so each one shows its address after the words.
+        if !footer.isEmpty {
+            lines += ["", "-- "] + footer.map {
+                $0.replacingOccurrences(of: #"\[([^\]]+)\]\(([^)\s]+)\)"#, with: "$1 <$2>", options: .regularExpression)
+            }
+        }
         if let q = quote {
             let text = trimmed(q.text).components(separatedBy: "\n")
             lines += q.forward
@@ -107,6 +114,14 @@ enum Outgoing {
         return out
     }
 
+    /// The footer in grey, links included, under Gmail's signature class.
+    static func footerHTML(_ lines: [String]) -> String {
+        guard !lines.isEmpty else { return "" }
+        let grey = "color:#6b6b76"
+        let rows = (["-- "] + lines).map { "<div>" + inline($0).replacingOccurrences(of: "<a href=", with: "<a style=\"\(grey)\" href=") + "</div>" }
+        return "<div><br></div><div class=\"gmail_signature\" style=\"\(grey)\">" + rows.joined() + "</div>"
+    }
+
     /// Bold, italic and links from Foundation's markdown parser. Everything else stays text.
     static func inline(_ s: String) -> String {
         guard let a = try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) else {
@@ -153,7 +168,7 @@ enum Outgoing {
     /// so Gmail fills in the account's own name and address. Gmail delivers Bcc and drops the header.
     /// Files must carry their bytes. With files the message is multipart/mixed around the two text parts.
     static func mime(to: [Address], cc: [Address], bcc: [Address] = [], from: Address? = nil, subject: String, body: String, signOff: [String],
-                     quote: Quote? = nil, files: [Attachment] = [], inReplyTo: String = "", references: String = "",
+                     footer: [String] = [], quote: Quote? = nil, files: [Attachment] = [], inReplyTo: String = "", references: String = "",
                      boundary: String = "telex-\(UUID().uuidString)") -> String {
         var h = from.map { ["From: \(address($0))"] } ?? []
         h.append("To: \(to.map(address).joined(separator: ",\r\n "))")
@@ -170,8 +185,8 @@ enum Outgoing {
             "--\(boundary)\r\nContent-Type: \(type); charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
                 + Data(s.utf8).base64EncodedString(options: .lineLength76Characters) + "\r\n"
         }
-        let alt = "Content-Type: multipart/alternative; boundary=\"\(boundary)\"\r\n\r\n" + part("text/plain", plain(body, signOff, quote: quote))
-            + part("text/html", html(body, signOff) + (quote.map(quoted) ?? "")) + "--\(boundary)--\r\n"
+        let alt = "Content-Type: multipart/alternative; boundary=\"\(boundary)\"\r\n\r\n" + part("text/plain", plain(body, signOff, footer: footer, quote: quote))
+            + part("text/html", html(body, signOff) + footerHTML(footer) + (quote.map(quoted) ?? "")) + "--\(boundary)--\r\n"
         guard !files.isEmpty else { return h.joined(separator: "\r\n") + "\r\n" + alt }
         let mix = "mixed-" + boundary
         var out = h.joined(separator: "\r\n") + "\r\nContent-Type: multipart/mixed; boundary=\"\(mix)\"\r\n\r\n--\(mix)\r\n" + alt

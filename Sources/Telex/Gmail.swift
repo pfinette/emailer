@@ -21,6 +21,8 @@ enum Paths {
     static let notMe = dir.appendingPathComponent("not-me.txt")
     /// The sign-off under every mail, as typed. Pascal edits it by hand.
     static let signature = dir.appendingPathComponent("signature.txt")
+    /// The footer under a first mail in a thread, as markdown lines. Pascal edits it by hand.
+    static let footer = dir.appendingPathComponent("footer.txt")
 }
 
 /// The OAuth client Google Cloud hands out as a JSON download.

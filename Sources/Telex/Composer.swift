@@ -32,6 +32,8 @@ final class Draft: ObservableObject {
     var from: Address?
     /// Read from signature.txt when the draft opens.
     var signOff: [String] = []
+    /// footer.txt's lines, or none. Never shown while writing.
+    var footer: [String] = []
     private var armed: Date?
 
     /// True when the draft can go: nothing typed, or a second esc within three seconds.
@@ -77,6 +79,7 @@ final class Draft: ObservableObject {
         quote = o.quote
         from = o.from
         signOff = o.signOff
+        footer = o.footer
     }
 }
 
