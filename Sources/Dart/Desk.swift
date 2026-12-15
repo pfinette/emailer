@@ -74,6 +74,8 @@ final class Desk: ObservableObject {
     private var undos: [(act: Act, label: String, items: [(c: Conversation, at: Int)])] = []
     /// The other views' rows, kept while you're elsewhere, and every thread read so far, so an unchanged one is never read twice.
     private var lists: [Box: [Conversation]] = [:]
+    /// Each view's threads as Gmail last listed them, mail held for the next delivery included, so pruning keeps it.
+    private var listIDs: [Box: [String]] = [:]
     private var seen: [String: Conversation] = [:]
     private var listed: Set<Box> = []
     private var labelIDs: [String: String] = [:]
@@ -369,6 +371,7 @@ final class Desk: ObservableObject {
                 for c in fresh { seen[c.id] = c }
                 guard writing == 0, started == writes else { return retry() }
                 var next = list.compactMap { seen[$0.id] }
+                if q == nil { listIDs[b] = list.map(\.id) }
                 prune(keeping: list.map(\.id))
                 guard q == search else { return }
                 if q == nil {
@@ -415,6 +418,7 @@ final class Desk: ObservableObject {
                 var next = list.compactMap { seen[$0.id] }
                 if b.gated { next = next.filter { $0.at <= delivered } }
                 lists[b] = next
+                listIDs[b] = list.map(\.id)
                 listed.insert(b)
             }
         }
@@ -422,7 +426,7 @@ final class Desk: ObservableObject {
 
     /// Forgets threads no view holds any more, so a day of searches and archiving doesn't pile up bodies in memory.
     private func prune(keeping ids: [String]) {
-        var keep = Set(ids)
+        var keep = Set(ids).union(listIDs.values.joined())
         for c in rows { keep.insert(c.id) }
         for l in lists.values { for c in l { keep.insert(c.id) } }
         seen = seen.filter { keep.contains($0.key) }

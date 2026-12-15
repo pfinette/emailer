@@ -58,13 +58,14 @@ extension Gmail {
         return Dictionary((l.labels ?? []).map { ($0.name.lowercased(), $0.id) }, uniquingKeysWith: { a, _ in a })
     }
 
-    /// Reads threads eight at a time. Gmail allows about 50 reads a second per user.
+    /// Reads threads four at a time. A full read costs 10 of Gmail's 250 quota units a second per user,
+    /// so four in flight stay under the limit where eight ran into it.
     func threads(_ ids: [String]) async throws -> [Conversation] {
-        // One token refresh up front, so eight reads at once don't each start their own.
+        // One token refresh up front, so four reads at once don't each start their own.
         _ = try await token()
         var refs = ids.makeIterator()
         return try await withThrowingTaskGroup(of: Conversation?.self) { group in
-            for _ in 0..<8 {
+            for _ in 0..<4 {
                 guard let id = refs.next() else { break }
                 group.addTask { try await self.thread(id) }
             }
