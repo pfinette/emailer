@@ -86,6 +86,7 @@ final class Desk: ObservableObject {
     private var writes = 0
     private var refreshing = false
     private var again = false
+    private var warmed = false
     private var timer: Timer?
 
     var current: Conversation? { rows.indices.contains(sel) ? rows[sel] : nil }
@@ -372,6 +373,7 @@ final class Desk: ObservableObject {
                 show(next)
                 loaded = true
                 error = nil
+                if !warmed { warmed = true; warm() }
                 if openFound, q != nil {
                     openFound = false
                     sel = 0
@@ -381,6 +383,28 @@ final class Desk: ObservableObject {
                 signOut()
             } catch {
                 self.error = Self.describe(error)
+            }
+        }
+    }
+
+    /// Reads every other view once, in the background, so the first switch to one shows its rows at once.
+    private func warm() {
+        guard let gmail else { return }
+        Task {
+            if labelIDs.isEmpty { labelIDs = (try? await gmail.labels()) ?? [:] }
+            for b in Box.allCases where !listed.contains(b) {
+                let started = writes
+                guard let label = b.system ?? labelIDs[b.rawValue],
+                      let list = try? await gmail.list(label),
+                      let fresh = try? await gmail.threads(list.filter { seen[$0.id]?.history != $0.history }.map(\.id))
+                else { continue }
+                for c in fresh { seen[c.id] = c }
+                // A real read of the view, or an archive or trash meanwhile, wins over this one.
+                guard !listed.contains(b), b != box, writing == 0, started == writes else { continue }
+                var next = list.compactMap { seen[$0.id] }
+                if b.gated { next = next.filter { $0.at <= delivered } }
+                lists[b] = next
+                listed.insert(b)
             }
         }
     }
