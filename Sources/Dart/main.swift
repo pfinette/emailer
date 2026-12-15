@@ -39,12 +39,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // Wide enough for the reader's keys on one line.
         window.contentMinSize = NSSize(width: 600, height: 400)
         window.isReleasedWhenClosed = false
-        window.setFrameAutosaveName("main")
         let host = NSHostingView(rootView: RootView(d: desk))
         host.sizingOptions = []
         window.contentView = host
         Caret.install()
-        if !window.setFrameUsingName("main") { window.center() }
+        // The same size and place at every launch. AppKit's center sits a little above the middle.
+        let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1440, height: 900)
+        window.setContentSize(NSSize(width: min(820, screen.width * 0.8), height: min(780, screen.height * 0.8)))
+        window.center()
         // A demo run for screenshots leaves the keyboard where it is.
         if desk.demo { window.orderFrontRegardless() } else { window.makeKeyAndOrderFront(nil); NSApp.activate() }
 
