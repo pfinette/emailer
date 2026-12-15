@@ -47,7 +47,7 @@ enum MenuPlane {
                 // A clear ring keeps the dot apart from the tip.
                 let c = NSPoint(x: 19.25, y: 15.25)
                 NSGraphicsContext.current?.compositingOperation = .clear
-                NSBezierPath(ovalIn: NSRect(x: c.x - 4.25, y: c.y - 4.25, width: 8.5, height: 8.5)).fill()
+                NSBezierPath(ovalIn: NSRect(x: c.x - 3.75, y: c.y - 3.75, width: 7.5, height: 7.5)).fill()
                 NSGraphicsContext.current?.compositingOperation = .sourceOver
                 NSColor.black.setFill()
                 NSBezierPath(ovalIn: NSRect(x: c.x - 2.75, y: c.y - 2.75, width: 5.5, height: 5.5)).fill()

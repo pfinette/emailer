@@ -31,4 +31,4 @@ Dart's menu bar helper. A paper plane in the menu bar checks Gmail on a schedule
 | `Sources/Darty/Views.swift` | Sign-in screens and the menu bar plane |
 | `Sources/Darty/Theme.swift` | Colors and type |
 
-The plane is Phosphor's `paper-plane-tilt` (MIT).
+The plane is Phosphor's `paper-plane-tilt` in bold (MIT).
