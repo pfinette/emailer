@@ -506,8 +506,8 @@ final class Desk: ObservableObject {
     // MARK: Acting
 
     /// E, #, S, ⇧U and M. E takes the thread out of the view you're in: archive in the inbox, unstar in
-    /// Starred, the label elsewhere. M moves it to the inbox. Leaving the list opens the next thread,
-    /// and E and # mark it read.
+    /// Starred, the label elsewhere. M moves it to the inbox. E and M open the next thread and mark it
+    /// read. # goes back to the list.
     func act(_ a: Act) {
         guard let c = current, mode != .reply, a != .inbox || box != .inbox || search != nil else { return }
         let i = sel, label = boxLabel
@@ -517,7 +517,7 @@ final class Desk: ObservableObject {
              .inbox where box != .starred && search == nil:
             rows.remove(at: i)
             sel = min(i, max(rows.count - 1, 0))
-            if rows.isEmpty { mode = .list } else if mode == .read { markRead() }
+            if rows.isEmpty || a == .trash { mode = .list } else if mode == .read { markRead() }
             flash(a == .archive ? (archives ? "Archived" : box == .starred ? "Unstarred" : "Removed from \(box.title)") + ". Z undoes it."
                   : a == .trash ? "Trashed. Z undoes it." : "Moved to the inbox. Z undoes it.")
         case .inbox:
