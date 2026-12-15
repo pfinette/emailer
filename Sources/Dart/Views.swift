@@ -497,7 +497,7 @@ private struct Footer: View {
                                 Hint(key: "H", label: d.flipped == c.id ? "As chosen" : "Text/HTML") { d.toggleView() }
                                     .help("Show the other version of this mail")
                             }
-                            if !d.files.isEmpty { Hint(key: "Space", label: "Files") { d.peek() }.help("⌘S saves them to Downloads") }
+                            if !d.files.isEmpty { Hint(key: "Space", label: "Files") { d.peek() }.help("⌘S in Quick Look saves the file showing") }
                         }
                         Color.clear.frame(width: 0, height: 0)
                     }

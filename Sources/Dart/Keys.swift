@@ -39,8 +39,8 @@ private let thread: Section = ("Thread", [
     (";", "Expand every mail"),
     ("H", "Text or HTML"),
     ("I", "Load or hide images"),
-    ("Space", "Quick Look the files"),
-    ("⌘S", "Save the files"),
+    ("Space", "Quick Look the files, ⌘S saves one"),
+    ("⌘S", "Save this mail's files"),
     ("esc U", "Back to the list"),
 ])
 

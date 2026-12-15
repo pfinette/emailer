@@ -278,10 +278,8 @@ final class Desk: ObservableObject {
         }
         if mode == .read, let t = current {
             if t.letters.contains(where: { $0.html != nil }) { add(images == t.id ? "Hide images" : "Load images", "I") { $0.toggleImages() } }
-            if !files.isEmpty {
-                add("Quick Look the files", "Space") { $0.peek() }
-                add("Save the files to Downloads", "⌘S") { $0.saveFiles() }
-            }
+            if !files.isEmpty { add("Quick Look the files", "Space") { $0.peek() } }
+            if target?.attachments.isEmpty == false { add("Save this mail's files to Downloads", "⌘S") { $0.saveFiles() } }
             if t.letters.contains(where: { $0.html != nil && $0.text != nil }) {
                 add(flipped == t.id ? "Show as Dart chose" : "Show the other version, text or HTML", "H") { $0.toggleView() }
             }
@@ -752,11 +750,23 @@ final class Desk: ObservableObject {
         fetch(list, into: nil) { Peek.shared.show($0) }
     }
 
-    /// ⌘S saves the thread's files to Downloads and shows them in the Finder.
+    private static let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+
+    /// ⌘S saves the files of the mail N and P picked, the newest by default, to Downloads and shows them in the Finder.
     func saveFiles() {
-        guard mode == .read, !files.isEmpty else { return }
-        fetch(files, into: FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]) {
-            NSWorkspace.shared.activateFileViewerSelecting($0)
+        guard mode == .read, let a = target?.attachments else { return }
+        guard !a.isEmpty else { return flash("This mail has no files. N and P pick another.") }
+        fetch(a, into: Self.downloads) { NSWorkspace.shared.activateFileViewerSelecting($0) }
+    }
+
+    /// ⌘S in Quick Look saves only the file showing, and Quick Look stays open for the next.
+    func save(shown url: URL) {
+        let to = freeName(in: Self.downloads, url.lastPathComponent)
+        do {
+            try FileManager.default.copyItem(at: url, to: to)
+            flash("Saved \(to.lastPathComponent) to Downloads")
+        } catch {
+            flash("Not saved. \(firstLine(error.localizedDescription))")
         }
     }
 
@@ -916,6 +926,13 @@ func freeName(in dir: URL, _ name: String) -> URL {
 final class Peek: NSObject, QLPreviewPanelDataSource {
     static let shared = Peek()
     private var urls: [URL] = []
+
+    /// The file Quick Look shows while its panel has the keyboard.
+    var shown: URL? {
+        guard QLPreviewPanel.sharedPreviewPanelExists(), let p = QLPreviewPanel.shared(), p.isKeyWindow,
+              urls.indices.contains(p.currentPreviewItemIndex) else { return nil }
+        return urls[p.currentPreviewItemIndex]
+    }
 
     func show(_ urls: [URL]) {
         guard !urls.isEmpty, let p = QLPreviewPanel.shared() else { return }

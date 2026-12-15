@@ -80,18 +80,12 @@ extension Gmail {
     /// Nil when the thread is gone or holds only drafts and trash.
     private func thread(_ id: String) async throws -> Conversation? {
         struct Thread: Decodable { let id: String; let historyId: String; let messages: [GmailMessage]? }
-        // Reading many threads at once, as a search does, runs into Gmail's per-second limit. Wait and try again.
-        for wait in [1.0, 2, 4, 8] {
-            do {
-                let t: Thread = try await get("/threads/\(id)", [.init(name: "format", value: "full")])
-                return Conversation(id: t.id, history: t.historyId, messages: t.messages ?? [])
-            } catch Status.code(404, _) {
-                return nil
-            } catch Status.busy(let after) {
-                try await Task.sleep(for: .seconds(min(after ?? wait, 10)))
-            }
+        do {
+            let t: Thread = try await get("/threads/\(id)", [.init(name: "format", value: "full")])
+            return Conversation(id: t.id, history: t.historyId, messages: t.messages ?? [])
+        } catch Status.code(404, _) {
+            return nil
         }
-        throw Status.busy(nil)
     }
 
     /// Send a raw RFC 5322 message. A reply names its thread so Gmail files it there.

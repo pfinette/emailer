@@ -152,6 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let cmd = e.flags.contains(.command)
         if NSApp.keyWindow === keys, e.code == 53 || e.chars == "?" || cmd && e.chars == "/" { keys?.close(); return true }
         if cmd, e.chars == "/" { showKeys(); return true }
+        if cmd, e.chars == "s", let url = Peek.shared.shown { d.save(shown: url); return true }
         let draft = NSApp.keyWindow === composer ? d.compose : NSApp.keyWindow === window && d.mode == .reply ? d.reply : nil
         if let r = draft {
             switch (e.code, e.chars.lowercased(), cmd) {

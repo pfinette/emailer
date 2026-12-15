@@ -188,8 +188,21 @@ public actor Gmail {
         _ = try await authed(req)
     }
 
-    /// Sends with the access token. An API 401 means a stale access token, not a lost sign-in, so the next call fetches a fresh one.
+    /// Sends with the access token. When Gmail says the account calls too fast, as during Dart's reads at launch,
+    /// it waits and tries again, so a file, an archive or a send doesn't fail on someone else's burst.
     public func authed(_ req: URLRequest) async throws -> Data {
+        for wait in [1.0, 2, 4, 8] {
+            do {
+                return try await once(req)
+            } catch Status.busy(let after) {
+                try await Task.sleep(for: .seconds(min(after ?? wait, 10)))
+            }
+        }
+        return try await once(req)
+    }
+
+    /// An API 401 means a stale access token, not a lost sign-in, so the next call fetches a fresh one.
+    private func once(_ req: URLRequest) async throws -> Data {
         var req = req
         req.setValue("Bearer \(try await token())", forHTTPHeaderField: "Authorization")
         do {
