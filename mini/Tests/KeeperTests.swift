@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import Darty
+@testable import DartMini
 
 @MainActor
 final class KeeperTests: XCTestCase {

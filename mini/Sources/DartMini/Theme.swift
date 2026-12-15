@@ -44,7 +44,7 @@ enum Theme {
 struct Headline: View {
     let text: String
     var side = ""
-    /// Subjects run long, so they are smaller than Darty's own headlines.
+    /// Subjects run long, so they are smaller than Dart Mini's own headlines.
     var size: CGFloat = 26
 
     var body: some View {

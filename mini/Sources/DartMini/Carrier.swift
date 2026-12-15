@@ -5,7 +5,7 @@ import Foundation
 // unread inbox mail, and the dot shows until Dart opens it. A 30-second timer and
 // the wake notification check whether a round is due.
 
-/// What survives a restart, in ~/.config/darty/state.json. Older files with a `rows` key still load.
+/// What survives a restart, in ~/.config/dart-mini/state.json. Older files with a `rows` key still load.
 struct Saved: Codable {
     /// The last round, in epoch seconds. The next one asks for mail after it.
     var last: Int64
@@ -38,7 +38,7 @@ final class Carrier: ObservableObject {
     @Published private(set) var saved: Saved
     @Published private(set) var error: String?
 
-    let demo = ProcessInfo.processInfo.environment["DARTY_DEMO"] != nil
+    let demo = ProcessInfo.processInfo.environment["DART_MINI_DEMO"] != nil
     private var gmail: Gmail?
     private var fetching = false
     private var checking = false
@@ -65,8 +65,8 @@ final class Carrier: ObservableObject {
 
     private func connect() {
         if demo {
-            // DARTY_DEMO=signin shows the sign-in screen.
-            phase = ProcessInfo.processInfo.environment["DARTY_DEMO"] == "signin" ? .needSignIn : .ready
+            // DART_MINI_DEMO=signin shows the sign-in screen.
+            phase = ProcessInfo.processInfo.environment["DART_MINI_DEMO"] == "signin" ? .needSignIn : .ready
         } else if let client = OAuthClient.load() {
             gmail = Gmail.stored(client)
             phase = gmail == nil ? .needSignIn : .ready
@@ -135,8 +135,8 @@ final class Carrier: ObservableObject {
                 if let gmail {
                     listed = try await gmail.unread(after: after, before: now)
                 } else if demo {
-                    // DARTY_DEMO=empty delivers nothing, to show the quiet icon.
-                    listed = ProcessInfo.processInfo.environment["DARTY_DEMO"] == "empty" ? [] : ["demo-\(Int(now.timeIntervalSince1970))"]
+                    // DART_MINI_DEMO=empty delivers nothing, to show the quiet icon.
+                    listed = ProcessInfo.processInfo.environment["DART_MINI_DEMO"] == "empty" ? [] : ["demo-\(Int(now.timeIntervalSince1970))"]
                 } else {
                     return
                 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# Build Dart.app and its menu bar helper Darty (universal: Apple Silicon and Intel) and install both to /Applications/Werkzeuge.
+# Build Dart.app and its menu bar helper Dart Mini (universal: Apple Silicon and Intel) and install both to /Applications/Werkzeuge.
 # Pass --build-only to stop after assembling .build/bundle.noindex/Dart.app.
 
 set -euo pipefail
@@ -72,10 +72,10 @@ APPS_DIR="${APPS_DIR:-/Applications/Werkzeuge}"
 mkdir -p "$APPS_DIR"
 rm -rf "$APPS_DIR/Dart.app"
 cp -R "$APP" "$APPS_DIR/"
-# Darty's dot opens dart://inbox, so Launch Services must know the scheme now, not at the next scan.
+# Dart Mini's dot opens dart://inbox, so Launch Services must know the scheme now, not at the next scan.
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APPS_DIR/Dart.app"
 echo "==> Installed $APPS_DIR/Dart.app"
 [[ $RUNNING == 1 ]] && open "$APPS_DIR/Dart.app"
 
-# Darty, the menu bar helper, ships with Dart.
-(cd darty && ./install.sh "$@")
+# Dart Mini, the menu bar helper, ships with Dart.
+(cd mini && ./install.sh "$@")

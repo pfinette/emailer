@@ -3,7 +3,7 @@ import ServiceManagement
 import Combine
 import SwiftUI
 
-// Darty: Gmail checked on a schedule. Darty is a paper plane in the menu bar that dots
+// Dart Mini: Gmail checked on a schedule. Dart Mini is a paper plane in the menu bar that dots
 // when new mail arrived. A click on the dot opens Dart on the inbox.
 
 @MainActor
@@ -18,8 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var menu: NSMenu!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // DARTY_APPEARANCE=dark|light pins the appearance, for screenshots.
-        switch ProcessInfo.processInfo.environment["DARTY_APPEARANCE"] {
+        // DART_MINI_APPEARANCE=dark|light pins the appearance, for screenshots.
+        switch ProcessInfo.processInfo.environment["DART_MINI_APPEARANCE"] {
         case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
         case "light": NSApp.appearance = NSAppearance(named: .aqua)
         default: break
@@ -27,7 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         installMenu()
         installStatus()
 
-        // Darty starts with the Mac. It asks once, so switching it off in System Settings sticks.
+        // Dart Mini starts with the Mac. It asks once, so switching it off in System Settings sticks.
         if !carrier.demo, !UserDefaults.standard.bool(forKey: "loginItem"), (try? SMAppService.mainApp.register()) != nil {
             UserDefaults.standard.set(true, forKey: "loginItem")
         }
@@ -37,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false
         )
-        window.title = "Darty"
+        window.title = "Dart Mini"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
@@ -63,7 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         syncStatus()
     }
 
-    /// Before Darty is signed in there is nothing to go back to, so closing quits.
+    /// Before Dart Mini is signed in there is nothing to go back to, so closing quits.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if carrier.phase != .ready { NSApp.terminate(nil) }
         return false
@@ -77,12 +77,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         status.button?.appearsDisabled = carrier.error != nil
     }
 
-    /// Darty has no menu bar of its own, so this menu exists for its key equivalents.
+    /// Dart Mini has no menu bar of its own, so this menu exists for its key equivalents.
     private func installMenu() {
         let bar = NSMenu()
         let app = NSMenu()
-        app.addItem(withTitle: "Hide Darty", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        app.addItem(withTitle: "Quit Darty", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        app.addItem(withTitle: "Hide Dart Mini", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        app.addItem(withTitle: "Quit Dart Mini", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let file = NSMenu(title: "File")
         file.addItem(withTitle: "Fetch Now", action: #selector(fetchNow), keyEquivalent: "r").target = self
         file.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
@@ -98,8 +98,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private func installStatus() {
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         // A saved name lets macOS keep the icon where it was dragged, across launches and reinstalls.
-        status.autosaveName = "darty"
-        status.button?.setAccessibilityLabel("Darty")
+        status.autosaveName = "dartmini"
+        status.button?.setAccessibilityLabel("Dart Mini")
         status.button?.target = self
         status.button?.action = #selector(openDart)
         menu = NSMenu()
@@ -115,7 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             item.tag = n
         }
         menu.addItem(withTitle: "Deliver Every", action: nil, keyEquivalent: "").submenu = every
-        menu.addItem(withTitle: "Quit Darty", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: "Quit Dart Mini", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         status.menu = menu
     }
 
@@ -162,7 +162,7 @@ final class Keeper {
         if idle {
             window.orderOut(nil)
         } else if activate {
-            // A menu bar click doesn't activate Darty, so force it.
+            // A menu bar click doesn't activate Dart Mini, so force it.
             NSApp.activate(ignoringOtherApps: true)
             window.makeKeyAndOrderFront(nil)
         } else {

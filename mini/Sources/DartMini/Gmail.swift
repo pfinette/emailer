@@ -16,9 +16,9 @@ enum Fail: Error {
 enum Paths {
     static let dir: URL = {
         let config = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config")
-        let dir = config.appendingPathComponent("darty")
-        // Post's folder, from before the rename, moves over once. It fails harmlessly after that.
-        try? FileManager.default.moveItem(at: config.appendingPathComponent("post"), to: dir)
+        let dir = config.appendingPathComponent("dart-mini")
+        // Darty's folder, from before the rename, moves over once. It fails harmlessly after that.
+        try? FileManager.default.moveItem(at: config.appendingPathComponent("darty"), to: dir)
         return dir
     }()
     static let client = dir.appendingPathComponent("client.json")
@@ -49,7 +49,7 @@ struct OAuthClient: Sendable {
 
 /// The refresh token, as a generic password.
 enum Keychain {
-    private static var query: [String: Any] { query("local.darty") }
+    private static var query: [String: Any] { query("local.dartmini") }
 
     private static func query(_ service: String) -> [String: Any] { [
         kSecClass as String: kSecClassGenericPassword,
@@ -58,10 +58,10 @@ enum Keychain {
     ] }
 
     static func read() -> String? {
-        if let token = read("local.darty") { return token }
-        // Post's sign-in, from before the rename, moves over once.
-        guard let token = read("local.post"), (try? write(token)) != nil else { return nil }
-        SecItemDelete(query("local.post") as CFDictionary)
+        if let token = read("local.dartmini") { return token }
+        // Darty's sign-in, from before the rename, moves over once.
+        guard let token = read("local.darty"), (try? write(token)) != nil else { return nil }
+        SecItemDelete(query("local.darty") as CFDictionary)
         return token
     }
 
@@ -267,7 +267,7 @@ actor Gmail {
 /// Waits on 127.0.0.1 for Google's redirect and hands back the code.
 private final class Loopback: @unchecked Sendable {
     private let listener: NWListener
-    private let queue = DispatchQueue(label: "darty.loopback")
+    private let queue = DispatchQueue(label: "dartmini.loopback")
     // Every handler runs on `queue`, so these need no lock.
     private var cont: CheckedContinuation<(String, String), Error>?
     private var redirect = ""
@@ -315,7 +315,7 @@ private final class Loopback: @unchecked Sendable {
                 return
             }
             let code = value("code")
-            let body = code != nil ? "Darty is signed in. You can close this tab." : "Sign-in was cancelled. Try again from Darty."
+            let body = code != nil ? "Dart Mini is signed in. You can close this tab." : "Sign-in was cancelled. Try again from Dart Mini."
             let reply = "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: \(body.utf8.count)\r\n\r\n\(body)"
             conn.send(content: Data(reply.utf8), completion: .contentProcessed { _ in conn.cancel() })
             finish(code.map { .success($0) } ?? .failure(Fail.other(value("error") ?? "Sign-in failed")))

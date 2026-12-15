@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-// Darty is a paper plane in the menu bar. Its window shows only to sign in.
+// Dart Mini is a paper plane in the menu bar. Its window shows only to sign in.
 
 struct RootView: View {
     @ObservedObject var c: Carrier
@@ -85,15 +85,15 @@ private struct Screen: View {
         case .starting, .ready:
             Color.clear
         case .needClient:
-            Message(head: "Add a client file", sentence: "Save your Google OAuth client as ~/.config/darty/client.json, then reopen Darty.")
+            Message(head: "Add a client file", sentence: "Save your Google OAuth client as ~/.config/dart-mini/client.json, then reopen Dart Mini.")
         case .needSignIn:
             VStack(alignment: .leading, spacing: 0) {
-                Message(head: "Sign in", sentence: "Darty needs Gmail access to see when new mail arrives.").fixedSize(horizontal: false, vertical: true)
+                Message(head: "Sign in", sentence: "Dart Mini needs Gmail access to see when new mail arrives.").fixedSize(horizontal: false, vertical: true)
                 Key(title: "Sign in") { c.signIn() }.padding(.horizontal, Theme.margin).padding(.top, 20)
                 Spacer(minLength: 0)
             }
         case .signingIn:
-            Message(head: "Finish in your browser", sentence: "Darty waits five minutes for Google's consent screen.")
+            Message(head: "Finish in your browser", sentence: "Dart Mini waits five minutes for Google's consent screen.")
         }
     }
 }

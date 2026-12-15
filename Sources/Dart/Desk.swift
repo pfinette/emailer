@@ -17,7 +17,7 @@ final class Desk: ObservableObject {
     /// Opens the keys sheet, which the app delegate owns.
     var onKeys: (() -> Void)?
     /// A cover over the views at launch and after ten minutes away, so opening Dart shows no mail.
-    /// Darty's dot and esc lift it. Search and new mail work under it.
+    /// Dart Mini's dot and esc lift it. Search and new mail work under it.
     @Published private(set) var covered: Bool
     private var awaySince: Date?
     var showsCover: Bool { covered && search == nil && phase == .ready }
