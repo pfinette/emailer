@@ -2,7 +2,7 @@ import AppKit
 import Combine
 import SwiftUI
 
-// Dart: Gmail triage, one key per action. Post says when mail has come;
+// Dart: Gmail triage, one key per action. Darty says when mail has come;
 // Dart is where it gets read, answered, archived or trashed.
 
 @MainActor
@@ -99,7 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return false
     }
 
-    /// dart://inbox, from a click on Post's dot: the inbox, read fresh. A reply in progress stays as it is.
+    /// dart://inbox, from a click on Darty's dot: the inbox, read fresh. A reply in progress stays as it is.
     /// On a cold start the link can arrive before the window exists, so showInbox() tolerates a missing window.
     func application(_ application: NSApplication, open urls: [URL]) {
         if urls.contains(where: { $0.host == "inbox" }) { desk.showInbox() }

@@ -14,7 +14,13 @@ enum Fail: Error {
 }
 
 enum Paths {
-    static let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/post")
+    static let dir: URL = {
+        let config = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config")
+        let dir = config.appendingPathComponent("darty")
+        // Post's folder, from before the rename, moves over once. It fails harmlessly after that.
+        try? FileManager.default.moveItem(at: config.appendingPathComponent("post"), to: dir)
+        return dir
+    }()
     static let client = dir.appendingPathComponent("client.json")
     static let state = dir.appendingPathComponent("state.json")
 
@@ -41,16 +47,26 @@ struct OAuthClient: Sendable {
     }
 }
 
-/// The refresh token, as a generic password. The Rust build used the same item.
+/// The refresh token, as a generic password.
 enum Keychain {
-    private static var query: [String: Any] { [
+    private static var query: [String: Any] { query("local.darty") }
+
+    private static func query(_ service: String) -> [String: Any] { [
         kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "local.post",
+        kSecAttrService as String: service,
         kSecAttrAccount as String: "gmail-refresh-token",
     ] }
 
     static func read() -> String? {
-        var q = query
+        if let token = read("local.darty") { return token }
+        // Post's sign-in, from before the rename, moves over once.
+        guard let token = read("local.post"), (try? write(token)) != nil else { return nil }
+        SecItemDelete(query("local.post") as CFDictionary)
+        return token
+    }
+
+    private static func read(_ service: String) -> String? {
+        var q = query(service)
         q[kSecReturnData as String] = true
         var out: CFTypeRef?
         guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
@@ -251,7 +267,7 @@ actor Gmail {
 /// Waits on 127.0.0.1 for Google's redirect and hands back the code.
 private final class Loopback: @unchecked Sendable {
     private let listener: NWListener
-    private let queue = DispatchQueue(label: "post.loopback")
+    private let queue = DispatchQueue(label: "darty.loopback")
     // Every handler runs on `queue`, so these need no lock.
     private var cont: CheckedContinuation<(String, String), Error>?
     private var redirect = ""
@@ -299,7 +315,7 @@ private final class Loopback: @unchecked Sendable {
                 return
             }
             let code = value("code")
-            let body = code != nil ? "Post is signed in. You can close this tab." : "Sign-in was cancelled. Try again from Post."
+            let body = code != nil ? "Darty is signed in. You can close this tab." : "Sign-in was cancelled. Try again from Darty."
             let reply = "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: \(body.utf8.count)\r\n\r\n\(body)"
             conn.send(content: Data(reply.utf8), completion: .contentProcessed { _ in conn.cancel() })
             finish(code.map { .success($0) } ?? .failure(Fail.other(value("error") ?? "Sign-in failed")))

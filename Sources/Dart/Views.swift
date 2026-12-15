@@ -140,7 +140,7 @@ private struct Screen: View {
         case .signingIn:
             Message(head: "Finish in your browser", sentence: "Dart waits five minutes for Google's consent screen.")
         case .ready where d.showsCover:
-            Loading(line: "Post dots when mail comes.")
+            Loading(line: "Darty dots when mail comes.")
         case .ready where d.mode != .list && d.current != nil:
             ThreadView(d: d)
         case .ready where !d.loaded && d.box == .inbox:
@@ -181,7 +181,7 @@ extension Screen {
     private var empty: String {
         if d.search != nil { return d.searchTitle == "Sign-in mail" ? "No sign-in mail in the last 30 minutes." : "Gmail found nothing." }
         return switch d.box {
-        case .inbox: "Nothing here. Post says when new mail arrives."
+        case .inbox: "Nothing here. Darty says when new mail arrives."
         case _ where d.box.gated: "Nothing delivered. The next delivery is at \(when(Delivery.next(Date()))), and ⌘R delivers now."
         default: "Nothing here."
         }

@@ -1,5 +1,5 @@
 import XCTest
-@testable import Post
+@testable import Darty
 
 final class ScheduleTests: XCTestCase {
     private var cal: Calendar {

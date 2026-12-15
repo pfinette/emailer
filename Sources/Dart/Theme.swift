@@ -64,7 +64,7 @@ enum Theme {
 struct Headline: View {
     let text: String
     var side = ""
-    /// Subjects run long, so they are smaller than Post's own headlines.
+    /// Subjects run long, so they are smaller than Dart's own headlines.
     var size: CGFloat = 26
     /// A subject can be copied. A headline that opens a menu can't, or the words would take the click.
     var selectable = true

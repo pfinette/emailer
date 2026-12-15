@@ -1,8 +1,9 @@
 import AppKit
+import ServiceManagement
 import Combine
 import SwiftUI
 
-// Post: Gmail checked on a schedule. Post is a posthorn in the menu bar that dots
+// Darty: Gmail checked on a schedule. Darty is a paper plane in the menu bar that dots
 // when new mail arrived. A click on the dot opens Dart on the inbox.
 
 @MainActor
@@ -17,8 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var menu: NSMenu!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // POST_APPEARANCE=dark|light pins the appearance, for screenshots.
-        switch ProcessInfo.processInfo.environment["POST_APPEARANCE"] {
+        // DARTY_APPEARANCE=dark|light pins the appearance, for screenshots.
+        switch ProcessInfo.processInfo.environment["DARTY_APPEARANCE"] {
         case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
         case "light": NSApp.appearance = NSAppearance(named: .aqua)
         default: break
@@ -26,12 +27,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         installMenu()
         installStatus()
 
+        // Darty starts with the Mac. It asks once, so switching it off in System Settings sticks.
+        if !carrier.demo, !UserDefaults.standard.bool(forKey: "loginItem"), (try? SMAppService.mainApp.register()) != nil {
+            UserDefaults.standard.set(true, forKey: "loginItem")
+        }
+
         window = NSWindow(
             contentRect: NSRect(origin: .zero, size: Keeper.big),
             styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false
         )
-        window.title = "Post"
+        window.title = "Darty"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
@@ -57,26 +63,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         syncStatus()
     }
 
-    /// Before Post is signed in there is nothing to go back to, so closing quits.
+    /// Before Darty is signed in there is nothing to go back to, so closing quits.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if carrier.phase != .ready { NSApp.terminate(nil) }
         return false
     }
 
-    /// The posthorn dots while new mail waits and dims while Gmail can't be reached.
+    /// The plane dots while new mail waits and dims while Gmail can't be reached.
     /// While it dots, a click opens Dart instead of the menu.
     private func syncStatus() {
-        status.button?.image = carrier.waiting ? MenuHorn.waiting : MenuHorn.plain
+        status.button?.image = carrier.waiting ? MenuPlane.waiting : MenuPlane.plain
         status.menu = carrier.waiting ? nil : menu
         status.button?.appearsDisabled = carrier.error != nil
     }
 
-    /// Post has no menu bar of its own, so this menu exists for its key equivalents.
+    /// Darty has no menu bar of its own, so this menu exists for its key equivalents.
     private func installMenu() {
         let bar = NSMenu()
         let app = NSMenu()
-        app.addItem(withTitle: "Hide Post", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        app.addItem(withTitle: "Quit Post", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        app.addItem(withTitle: "Hide Darty", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        app.addItem(withTitle: "Quit Darty", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let file = NSMenu(title: "File")
         file.addItem(withTitle: "Fetch Now", action: #selector(fetchNow), keyEquivalent: "r").target = self
         file.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
@@ -88,12 +94,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         NSApp.mainMenu = bar
     }
 
-    /// Click the posthorn for a menu, or for Dart while it dots.
+    /// Click the plane for a menu, or for Dart while it dots.
     private func installStatus() {
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         // A saved name lets macOS keep the icon where it was dragged, across launches and reinstalls.
-        status.autosaveName = "post"
-        status.button?.setAccessibilityLabel("Post")
+        status.autosaveName = "darty"
+        status.button?.setAccessibilityLabel("Darty")
         status.button?.target = self
         status.button?.action = #selector(openDart)
         menu = NSMenu()
@@ -109,7 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             item.tag = n
         }
         menu.addItem(withTitle: "Deliver Every", action: nil, keyEquivalent: "").submenu = every
-        menu.addItem(withTitle: "Quit Post", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: "Quit Darty", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         status.menu = menu
     }
 
@@ -156,7 +162,7 @@ final class Keeper {
         if idle {
             window.orderOut(nil)
         } else if activate {
-            // A menu bar click doesn't activate Post, so force it.
+            // A menu bar click doesn't activate Darty, so force it.
             NSApp.activate(ignoringOtherApps: true)
             window.makeKeyAndOrderFront(nil)
         } else {

@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import Post
+@testable import Darty
 
 @MainActor
 final class KeeperTests: XCTestCase {
