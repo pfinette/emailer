@@ -127,7 +127,6 @@ struct Composer: View {
                         .font(Theme.sans(15))
                         .lineSpacing(Theme.leading)
                         .foregroundStyle(Theme.ink)
-                        .tint(Theme.caret)
                         .scrollDisabled(true)
                         .scrollContentBackground(.hidden)
                         .focused($focus, equals: .body)

@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 // hardware-ui quiet form, after Dodo. One typeface, warm greys, and space instead of lines.
-// Dodo's orange marks Send, the selected thread and the cursor, and nothing else.
+// Light blue marks Send, the selected thread and the cursor, and nothing else.
 
 enum Theme {
     static let bodyNS = dynNS(0xF3F3F1, 0x2E2E2C)

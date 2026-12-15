@@ -287,7 +287,7 @@ final class DartTests: XCTestCase {
         XCTAssertTrue(Desk.matches("Mark unread", ""))
     }
 
-    @MainActor func testCaretStandsOnTheBaseline() {
+    @MainActor func testCaretLiesUnderTheNextLetter() {
         let tv = NSTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 30))
         let font = NSFont.systemFont(ofSize: 15)
         tv.font = font
@@ -296,10 +296,32 @@ final class DartTests: XCTestCase {
         let f = Caret.frame(lm, tc, font, at: 4, origin: tv.textContainerOrigin)
         let glyphs = lm.boundingRect(forGlyphRange: NSRange(location: 0, length: 4), in: tc)
         let baseline = tv.textContainerOrigin.y + lm.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil).minY + lm.defaultBaselineOffset(for: font)
-        XCTAssertEqual(f.maxY, baseline + 2, accuracy: 0.5)
-        XCTAssertEqual(f.minX, (tv.textContainerOrigin.x + glyphs.maxX).rounded() - 1, accuracy: 1)
-        XCTAssertLessThan(f.minY, baseline - font.capHeight)
-        XCTAssertEqual(Caret.frame(lm, tc, font, at: 0, origin: .zero).minX, tc.lineFragmentPadding - 1, accuracy: 1)
+        XCTAssertEqual(f.minY, baseline + 1, accuracy: 0.5)
+        XCTAssertEqual(f.height, Caret.Bar.thickness)
+        XCTAssertGreaterThan(f.width, 5)
+        XCTAssertEqual(f.minX, tv.textContainerOrigin.x + glyphs.maxX, accuracy: 1)
+        XCTAssertEqual(Caret.frame(lm, tc, font, at: 0, origin: .zero).minX, tc.lineFragmentPadding, accuracy: 1)
+    }
+
+    @MainActor func testBodyCaretLiesUnderTheBaseline() {
+        let tv = NSTextView(usingTextLayoutManager: true)
+        tv.frame = NSRect(x: 0, y: 0, width: 300, height: 100)
+        let font = NSFont.systemFont(ofSize: 15)
+        let para = NSMutableParagraphStyle()
+        para.lineSpacing = 6
+        tv.textStorage?.setAttributedString(NSAttributedString(string: "This\nthat", attributes: [.font: font, .paragraphStyle: para]))
+        tv.setSelectedRange(NSRange(location: 7, length: 0))
+        let tlm = tv.textLayoutManager!
+        tlm.ensureLayout(for: tlm.documentRange)
+        var line: NSTextLineFragment?, top: CGFloat = 0
+        tlm.enumerateTextLayoutFragments(from: tlm.documentRange.location) { frag in
+            top = frag.layoutFragmentFrame.minY
+            line = frag.textLineFragments.first
+            return frag.rangeInElement.location.compare(tlm.documentRange.location) == .orderedSame
+        }
+        let baseline = tv.textContainerOrigin.y + top + line!.typographicBounds.minY + line!.glyphOrigin.y
+        let f = Caret.bodyFrame(tv, font)!
+        XCTAssertEqual(f.minY, baseline + 1, accuracy: 1)
     }
 
     func testPickedMailIsMarkedAndOpen() {
