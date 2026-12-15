@@ -1,20 +1,19 @@
 #!/usr/bin/env bash
 
-# Build Dart.app and its menu bar helper Dart Mini (universal: Apple Silicon and Intel) and install both to /Applications/Werkzeuge.
+# Build Dart.app and its menu bar helper Dart Mini and install both to /Applications/Werkzeuge.
 # Pass --build-only to stop after assembling both bundles, without installing.
 
 set -euo pipefail
 cd "$(dirname "$0")"
 
 echo "==> Building the app"
-ARCHS=(--arch arm64 --arch x86_64)
-swift build -c release "${ARCHS[@]}"
+swift build -c release
 
 # Assembled in a .noindex folder, so Spotlight and Alfred don't list a second copy.
 APP=".build/bundle.noindex/Dart.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$(swift build -c release "${ARCHS[@]}" --show-bin-path)/Dart" "$APP/Contents/MacOS/Dart"
+cp "$(swift build -c release --show-bin-path)/Dart" "$APP/Contents/MacOS/Dart"
 
 ICONSET=".build/Dart.iconset"
 rm -rf "$ICONSET"
