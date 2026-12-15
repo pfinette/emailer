@@ -24,6 +24,7 @@ for size in 16 32 128 256 512; do
   sips -z $((size * 2)) $((size * 2)) assets/icon.png --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/Dart.icns"
+cp assets/plane-ink.svg assets/plane-tint.svg "$APP/Contents/Resources/"
 rm -rf "$ICONSET"
 
 VERSION=0.1.0

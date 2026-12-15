@@ -195,8 +195,9 @@ private struct Loading: View {
 
     var body: some View {
         VStack(spacing: 18) {
+            // The plane flies off the end of the stroke, as if it drew it.
             Text("Dart").font(Theme.bold(48)).tracking(-1).foregroundStyle(Theme.ink)
-                .padding(.horizontal, 10)
+                .padding(.leading, 30).padding(.trailing, 40)
                 .background {
                     ZStack {
                         Swipe(seed: "dart").fill(Theme.marker)
@@ -204,11 +205,30 @@ private struct Loading: View {
                     }
                     .offset(y: 6)
                 }
+                .overlay(alignment: .trailing) { PlaneMark().frame(width: 44, height: 44).offset(x: 20, y: -9) }
             Text(line).font(Theme.sans(13)).foregroundStyle(Theme.soft)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.bottom, 60)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Dart's paper plane in two layers: ink that follows the theme, and an orange body like the app icon.
+private struct PlaneMark: View {
+    private static let ink = load("plane-ink"), tint = load("plane-tint")
+
+    private static func load(_ name: String) -> NSImage? {
+        let dev = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../assets/\(name).svg").standardized
+        return NSImage(contentsOf: Bundle.main.url(forResource: name, withExtension: "svg") ?? dev)
+    }
+
+    var body: some View {
+        ZStack {
+            if let t = Self.tint { Image(nsImage: t).renderingMode(.template).resizable().foregroundStyle(Theme.caret) }
+            if let i = Self.ink { Image(nsImage: i).renderingMode(.template).resizable().foregroundStyle(Theme.ink) }
+        }
+        .accessibilityHidden(true)
     }
 }
 
