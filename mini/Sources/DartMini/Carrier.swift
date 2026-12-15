@@ -69,6 +69,7 @@ final class Carrier: ObservableObject {
             // DART_MINI_DEMO=signin shows the sign-in screen.
             phase = ProcessInfo.processInfo.environment["DART_MINI_DEMO"] == "signin" ? .needSignIn : .ready
         } else if let client = OAuthClient.load(Paths.client) {
+            Keychain.retired.forEach { $0.delete() }
             gmail = Gmail.stored(client, .app)
             phase = gmail == nil ? .needSignIn : .ready
         } else {
@@ -81,7 +82,7 @@ final class Carrier: ObservableObject {
         phase = .signingIn
         Task {
             do {
-                gmail = try await Gmail.signIn(client, .app, app: "Dart Mini")
+                gmail = try await Gmail.signIn(client, .app, app: "Dart Mini", scope: Gmail.readonly)
                 phase = .ready
                 error = nil
                 tick()

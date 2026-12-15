@@ -14,7 +14,7 @@ Dart's menu bar helper. A paper plane in the menu bar checks Gmail on a schedule
 
 - `~/.config/dart-mini/client.json` is the Google OAuth client, the same kind Dart uses.
 - `~/.config/dart-mini/state.json` holds the schedule and the mail behind the dot. New fields must be optional, so old files still load (`SavedTests`).
-- The Keychain item `local.dartmini` / `gmail-refresh-token` holds the sign-in.
+- The Keychain item `local.dartmini.readonly` / `gmail-refresh-token` holds the sign-in. It is read-only Gmail access (`gmail.readonly`), since Dart Mini only lists mail.
 
 ## Build
 

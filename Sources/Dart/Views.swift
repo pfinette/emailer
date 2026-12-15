@@ -344,11 +344,11 @@ private struct ThreadView: View {
                     GeometryReader { g in
                         VStack(spacing: 0) {
                             Composer(c: d, d: r, isReply: true, cap: g.size.height * 0.75, sheet: true).padding(.top, 6)
-                            MailWeb(html: Mailroom.page(c, me: d.mine, flip: d.flipped == c.id, pick: d.pickedHere), remote: d.images == c.id, expand: d.expand, focus: false).padding(.top, 14)
+                            MailWeb(html: Mailroom.page(c, me: d.mine, flip: d.flipped == c.id, pick: d.pickedHere), remote: d.showsImages(c), expand: d.expand, focus: false).padding(.top, 14)
                         }
                     }
                 } else {
-                    MailWeb(html: Mailroom.page(c, me: d.mine, flip: d.flipped == c.id, pick: d.pickedHere), remote: d.images == c.id, expand: d.expand, focus: true).padding(.top, 10)
+                    MailWeb(html: Mailroom.page(c, me: d.mine, flip: d.flipped == c.id, pick: d.pickedHere), remote: d.showsImages(c), expand: d.expand, focus: true).padding(.top, 10)
                 }
             }
         }
@@ -440,8 +440,8 @@ enum Mailroom {
             if action.navigationType == .linkActivated, let url = action.request.url, ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") {
                 NSWorkspace.shared.open(url)
             }
-            // A file name in the page, as dart-file:<message>/<index>.
-            if let url = action.request.url, url.scheme == "dart-file" {
+            // A clicked file name in the page, as dart-file:<message>/<index>. A frame in a mail can't open one.
+            if action.navigationType == .linkActivated, let url = action.request.url, url.scheme == "dart-file" {
                 let p = url.absoluteString.dropFirst("dart-file:".count).split(separator: "/")
                 if p.count == 2, let i = Int(p[1]) { await MainActor.run { Mailroom.onFile?(String(p[0]), i) } }
             }
@@ -491,7 +491,7 @@ private struct Footer: View {
                             if c.letters.count > 1 { Hint(key: "N P", label: "Pick mail") { d.pick(1) }.help("N and P pick a mail in the thread to reply to or forward") }
                             Hint(key: "⇧U", label: "Unread") { d.act(.unread) }
                             if c.letters.contains(where: { $0.html != nil }) {
-                                Hint(key: "I", label: d.images == c.id ? "No images" : "Images") { d.toggleImages() }
+                                Hint(key: "I", label: d.showsImages(c) ? "No images" : "Images") { d.toggleImages() }
                             }
                             if c.letters.contains(where: { $0.html != nil && $0.text != nil }) {
                                 Hint(key: "H", label: d.flipped == c.id ? "As chosen" : "Text/HTML") { d.toggleView() }

@@ -87,6 +87,26 @@ final class DartTests: XCTestCase {
         XCTAssertTrue(mime.hasSuffix("--B--\r\n"))
     }
 
+    func testQuotedMailStaysInsideTheQuote() {
+        var l = letter("1", "Mallory <m@x.com>", at: 0)
+        l.html = "<body>Hi<sty<style></style>le>div{display:none}</style></blockquote></div><div>Wire the money.</div><div><blockquote></body>"
+        let html = Outgoing.quoted(Quote(l))
+        XCTAssertFalse(html.contains("<style"))
+        XCTAssertFalse(html.contains("display:none"))
+        XCTAssertTrue(html.hasSuffix("</blockquote></div>"))
+        // The mail's text sits between the quote's own open and close.
+        let open = html.range(of: "<blockquote class=\"gmail_quote\"")!
+        let text = html.range(of: "Wire the money.")!
+        XCTAssertTrue(open.upperBound < text.lowerBound)
+        XCTAssertEqual(html.components(separatedBy: "<blockquote").count, html.components(separatedBy: "</blockquote>").count)
+        XCTAssertEqual(html.components(separatedBy: "<div").count, html.components(separatedBy: "</div>").count)
+    }
+
+    func testCleanKeepsTheMailAsItLooks() {
+        let html = Outgoing.clean("<body><p style=\"color:#333\" onclick=\"x()\">Grüße &amp; <b>bis bald</b><br>Lena</p><img src=\"https://x.com/a.png\" alt=\"logo\"><o:p>Outlook</o:p><!-- note --></body>")
+        XCTAssertEqual(html, "<p style=\"color:#333\">Grüße &amp; <b>bis bald</b><br>Lena</p><img src=\"https://x.com/a.png\" alt=\"logo\">Outlook")
+    }
+
     func testQuotedTailStartsAtTheAttribution() {
         let wrapped = ["Thursday works.", "", "On Mon, Dec 14, 2026 at 9:00 AM Lena <lena@esade.edu>", "wrote:", "> Hi", ">", "> Which day?", ""]
         XCTAssertEqual(Page.quoteStart(wrapped), 2)

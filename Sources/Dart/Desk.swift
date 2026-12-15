@@ -57,7 +57,8 @@ final class Desk: ObservableObject {
     @Published private(set) var mine: Set<String> = []
     /// Each of those addresses with the name it sends under.
     private var aliases: [String: String] = [:]
-    /// The thread whose remote images are showing, after I.
+    /// The thread whose remote images are showing, after I, keyed by the thread and its mails.
+    /// New mail in that thread turns them off again.
     @Published private(set) var images: String?
     /// The thread H shows the other way round: text where Dart picked HTML, or HTML where it picked text.
     @Published private(set) var flipped: String?
@@ -152,7 +153,7 @@ final class Desk: ObservableObject {
         phase = .signingIn
         Task {
             do {
-                gmail = try await Gmail.signIn(client, .app, app: "Dart")
+                gmail = try await Gmail.signIn(client, .app, app: "Dart", scope: Gmail.modify)
                 phase = .ready
                 error = nil
                 refresh()
@@ -279,7 +280,7 @@ final class Desk: ObservableObject {
             if box != .inbox || search != nil { add("Move to the inbox", "M") { $0.act(.inbox) } }
         }
         if mode == .read, let t = current {
-            if t.letters.contains(where: { $0.html != nil }) { add(images == t.id ? "Hide images" : "Load images", "I") { $0.toggleImages() } }
+            if t.letters.contains(where: { $0.html != nil }) { add(showsImages(t) ? "Hide images" : "Load images", "I") { $0.toggleImages() } }
             if !files.isEmpty { add("Quick Look the files", "Space") { $0.peek() } }
             if target?.attachments.isEmpty == false { add("Save this mail's files to Downloads", "⌘S") { $0.saveFiles() } }
             if t.letters.contains(where: { $0.html != nil && $0.text != nil }) {
@@ -471,8 +472,12 @@ final class Desk: ObservableObject {
     /// I shows the open thread's remote images, or hides them again. They stay off for every other thread.
     func toggleImages() {
         guard mode != .list, let c = current else { return }
-        images = images == c.id ? nil : c.id
+        images = showsImages(c) ? nil : Self.imageKey(c)
     }
+
+    func showsImages(_ c: Conversation) -> Bool { images == Self.imageKey(c) }
+
+    private static func imageKey(_ c: Conversation) -> String { ([c.id] + c.letters.map(\.id)).joined(separator: "/") }
 
     /// H, for mail Dart shows the wrong way. Every other thread keeps Dart's choice.
     func toggleView() {

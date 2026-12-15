@@ -69,7 +69,7 @@ enum Outgoing {
 
     /// Gmail's quote markup, so the recipient's Gmail folds the quote behind "...".
     static func quoted(_ q: Quote) -> String {
-        let inner = q.html.map(bodyOf) ?? escape(trimmed(q.text)).replacingOccurrences(of: "\n", with: "<br>")
+        let inner = q.html.flatMap(clean) ?? escape(trimmed(q.text)).replacingOccurrences(of: "\n", with: "<br>")
         let attr = escape(q.attribution).replacingOccurrences(of: "\n", with: "<br>")
         if q.forward {
             return "<br><br><div class=\"gmail_quote\"><div dir=\"ltr\" class=\"gmail_attr\">\(attr)<br></div><br><br>\(inner)</div>"
@@ -88,6 +88,57 @@ enum Outgoing {
             s = s.replacingOccurrences(of: "<\(tag)[^>]*>[\\s\\S]*?</\(tag)>", with: "", options: [.regularExpression, .caseInsensitive])
         }
         return s
+    }
+
+    /// The quoted mail's body, parsed and written out again, so every tag it opens closes inside the quote
+    /// and a stray close can't end the quote early. Style blocks, scripts, frames, forms and head elements go,
+    /// so the quoted mail can't restyle or hide the reply above it. Nil when it doesn't parse.
+    static func clean(_ html: String) -> String? {
+        let doc = #"<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body>"#
+            + bodyOf(html) + "</body></html>"
+        guard let x = try? XMLDocument(data: Data(doc.utf8), options: [.documentTidyHTML]),
+              let root = x.rootElement(), let body = first("body", in: root) else { return nil }
+        return (body.children ?? []).map(serialize).joined()
+    }
+
+    private static let dropped: Set<String> = ["style", "script", "link", "meta", "base", "title", "head", "iframe", "frame", "object", "embed", "form"]
+    private static let void: Set<String> = ["area", "br", "col", "hr", "img", "input", "source", "track", "wbr"]
+
+    private static func first(_ name: String, in e: XMLElement) -> XMLElement? {
+        if e.localName?.lowercased() == name { return e }
+        for case let c as XMLElement in e.children ?? [] {
+            if let hit = first(name, in: c) { return hit }
+        }
+        return nil
+    }
+
+    /// Text escaped, elements with their attributes and an end tag. An element with an odd name,
+    /// such as Outlook's o:p, gives up its tag and keeps its content. Comments go.
+    private static func serialize(_ n: XMLNode) -> String {
+        switch n.kind {
+        case .text:
+            return escape(n.stringValue ?? "")
+        case .element:
+            guard let e = n as? XMLElement else { return "" }
+            let name = (e.localName ?? "").lowercased()
+            if dropped.contains(name) { return "" }
+            var inner = (e.children ?? []).map(serialize).joined()
+            // Tidy ends a block's last text with a newline the mail didn't have.
+            if e.children?.last?.kind == .text, inner.hasSuffix("\n") { inner.removeLast() }
+            guard plain(name) else { return inner }
+            let attrs = (e.attributes ?? []).compactMap { a -> String? in
+                guard let k = a.localName?.lowercased(), plain(k), !k.hasPrefix("on") else { return nil }
+                return " \(k)=\"\(escape(a.stringValue ?? ""))\""
+            }
+            let open = "<\(name)\(attrs.joined())>"
+            return void.contains(name) ? open : open + inner + "</\(name)>"
+        default:
+            return ""
+        }
+    }
+
+    private static func plain(_ name: String) -> Bool {
+        !name.isEmpty && name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
     }
 
     /// One div per line, as Gmail writes its own mail. "- " and "1. " lines become lists, nested by

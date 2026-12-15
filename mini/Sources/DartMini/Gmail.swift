@@ -22,8 +22,10 @@ enum Paths {
 }
 
 extension Keychain {
-    /// Dart Mini's sign-in. Darty's, from before the rename, moves over once.
-    static let app = Keychain(service: "local.dartmini", old: "local.darty")
+    /// Dart Mini's read-only sign-in.
+    static let app = Keychain(service: "local.dartmini.readonly")
+    /// Older sign-ins with full Gmail access, deleted at launch.
+    static let retired = [Keychain(service: "local.dartmini"), Keychain(service: "local.darty")]
 }
 
 extension Gmail {

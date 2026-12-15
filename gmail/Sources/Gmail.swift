@@ -81,7 +81,10 @@ public struct Keychain: Sendable {
 public actor Gmail {
     private static let api = "https://gmail.googleapis.com/gmail/v1/users/me"
     private static let tokenURL = URL(string: "https://oauth2.googleapis.com/token")!
-    private static let scope = "https://www.googleapis.com/auth/gmail.modify"
+    /// Read, label, trash and send. Dart's scope.
+    public static let modify = "https://www.googleapis.com/auth/gmail.modify"
+    /// Read only. Dart Mini's scope, since it only lists mail.
+    public static let readonly = "https://www.googleapis.com/auth/gmail.readonly"
     private static let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 30
@@ -104,7 +107,8 @@ public actor Gmail {
     }
 
     /// Runs Google's consent screen in the browser and keeps the refresh token. `app` names the app on the page the browser lands on.
-    public static func signIn(_ client: OAuthClient, _ keychain: Keychain, app: String) async throws -> Gmail {
+    /// `scope` is the access the app asks for, `modify` or `readonly`.
+    public static func signIn(_ client: OAuthClient, _ keychain: Keychain, app: String, scope: String) async throws -> Gmail {
         let verifier = random(32)
         let challenge = base64url(Data(SHA256.hash(data: Data(verifier.utf8))))
         let state = random(16)
