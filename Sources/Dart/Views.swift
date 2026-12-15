@@ -344,11 +344,11 @@ private struct ThreadView: View {
                     GeometryReader { g in
                         VStack(spacing: 0) {
                             Composer(c: d, d: r, isReply: true, cap: g.size.height * 0.75, sheet: true).padding(.top, 6)
-                            MailWeb(html: Page.html(c, me: d.mine, flip: d.flipped == c.id, pick: d.pickedHere), remote: d.images == c.id, expand: d.expand, focus: false).padding(.top, 14)
+                            MailWeb(html: Mailroom.page(c, me: d.mine, flip: d.flipped == c.id, pick: d.pickedHere), remote: d.images == c.id, expand: d.expand, focus: false).padding(.top, 14)
                         }
                     }
                 } else {
-                    MailWeb(html: Page.html(c, me: d.mine, flip: d.flipped == c.id, pick: d.pickedHere), remote: d.images == c.id, expand: d.expand, focus: true).padding(.top, 10)
+                    MailWeb(html: Mailroom.page(c, me: d.mine, flip: d.flipped == c.id, pick: d.pickedHere), remote: d.images == c.id, expand: d.expand, focus: true).padding(.top, 10)
                 }
             }
         }
@@ -387,6 +387,16 @@ enum Mailroom {
     private static var pending: (String, Bool)?
     private static var block: WKContentRuleList?
     private static let delegate = Delegate()
+    private static var memo: (c: Conversation, me: Set<String>, flip: Bool, pick: String?, html: String)?
+
+    /// The thread's page, built again only when the thread or its view changes. SwiftUI asks on every change to Desk,
+    /// palette keystrokes included, and a newsletter's page costs milliseconds to build.
+    static func page(_ c: Conversation, me: Set<String>, flip: Bool, pick: String?) -> String {
+        if let m = memo, m.c == c, m.me == me, m.flip == flip, m.pick == pick { return m.html }
+        let html = Page.html(c, me: me, flip: flip, pick: pick)
+        memo = (c, me, flip, pick, html)
+        return html
+    }
 
     static let web: WKWebView = {
         let config = WKWebViewConfiguration()

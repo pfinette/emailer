@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # Build Dart.app and its menu bar helper Dart Mini (universal: Apple Silicon and Intel) and install both to /Applications/Werkzeuge.
-# Pass --build-only to stop after assembling .build/bundle.noindex/Dart.app.
+# Pass --build-only to stop after assembling both bundles, without installing.
 
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -44,6 +44,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>NSHighResolutionCapable</key><true/>
+  <!-- Files Dart writes, mail attachments among them, get Gatekeeper's quarantine, as Mail's do. -->
+  <key>LSFileQuarantineEnabled</key><true/>
   <key>NSContactsUsageDescription</key><string>Dart suggests addresses from Contacts as you write mail.</string>
   <key>CFBundleURLTypes</key>
   <array><dict>
@@ -57,7 +59,7 @@ PLIST
 # Ad-hoc signature. The app is not notarized.
 codesign --force --deep --sign - "$APP"
 echo "==> Assembled $APP"
-[[ "${1:-}" == "--build-only" ]] && exit 0
+[[ "${1:-}" == "--build-only" ]] && { (cd mini && ./install.sh --build-only); exit 0; }
 
 # Replace a running copy, then start the new one.
 RUNNING=0

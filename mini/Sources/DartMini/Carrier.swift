@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import GmailKit
 
 // The mail carrier: the schedule and the Gmail connection. Each round notes new
 // unread inbox mail, and the dot shows until Dart opens it. A 30-second timer and
@@ -67,8 +68,8 @@ final class Carrier: ObservableObject {
         if demo {
             // DART_MINI_DEMO=signin shows the sign-in screen.
             phase = ProcessInfo.processInfo.environment["DART_MINI_DEMO"] == "signin" ? .needSignIn : .ready
-        } else if let client = OAuthClient.load() {
-            gmail = Gmail.stored(client)
+        } else if let client = OAuthClient.load(Paths.client) {
+            gmail = Gmail.stored(client, .app)
             phase = gmail == nil ? .needSignIn : .ready
         } else {
             phase = .needClient
@@ -76,11 +77,11 @@ final class Carrier: ObservableObject {
     }
 
     func signIn() {
-        guard !demo, let client = OAuthClient.load() else { return phase = .needClient }
+        guard !demo, let client = OAuthClient.load(Paths.client) else { return phase = .needClient }
         phase = .signingIn
         Task {
             do {
-                gmail = try await Gmail.signIn(client)
+                gmail = try await Gmail.signIn(client, .app, app: "Dart Mini")
                 phase = .ready
                 error = nil
                 tick()
@@ -162,7 +163,10 @@ final class Carrier: ObservableObject {
             defer { checking = false }
             do {
                 let live = try await gmail.stillUnread(ids)
-                saved.waiting = (saved.waiting ?? []).filter { live.contains($0) || !ids.contains($0) }
+                let left = (saved.waiting ?? []).filter { live.contains($0) || !ids.contains($0) }
+                // Every 30 seconds while the dot shows, so write and redraw only when something left.
+                guard left != saved.waiting else { return }
+                saved.waiting = left
                 save()
             } catch Fail.auth {
                 signOut()
@@ -171,7 +175,7 @@ final class Carrier: ObservableObject {
     }
 
     private func signOut() {
-        Keychain.delete()
+        Keychain.app.delete()
         gmail = nil
         phase = .needSignIn
     }

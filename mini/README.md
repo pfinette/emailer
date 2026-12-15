@@ -1,6 +1,6 @@
 # Dart Mini
 
-Dart's menu bar helper. A paper plane in the menu bar checks Gmail on a schedule and puts a dot ahead of its tip when new unread inbox mail has come. A click on the dot opens Dart on its inbox (`dart://inbox`), and the dot goes. It was Post, in its own repo, then briefly Dart Mini, until 2026-12-14.
+Dart's menu bar helper. A paper plane in the menu bar checks Gmail on a schedule and puts a dot ahead of its tip when new unread inbox mail has come. A click on the dot opens Dart on its inbox (`dart://inbox`), and the dot goes. It was Post, in its own repo, then briefly Darty, until 2026-12-14.
 
 ## What it does
 
@@ -26,7 +26,8 @@ Dart's menu bar helper. A paper plane in the menu bar checks Gmail on a schedule
 |---|---|
 | `Sources/DartMini/main.swift` | App delegate, sign-in window, menu bar icon and menu, login item |
 | `Sources/DartMini/Carrier.swift` | Schedule timer, rounds, the dot, state file |
-| `Sources/DartMini/Gmail.swift` | OAuth (loopback and PKCE), Keychain, Gmail API |
+| `Sources/DartMini/Gmail.swift` | Its two Gmail calls: new unread mail, and whether the mail behind the dot is still unread |
+| `../gmail/Sources/Gmail.swift` | GmailKit, shared with Dart: OAuth (loopback and PKCE), Keychain, authorized calls |
 | `Sources/DartMini/Schedule.swift` | Delivery slots on the wall clock |
 | `Sources/DartMini/Views.swift` | Sign-in screens and the menu bar plane |
 | `Sources/DartMini/Theme.swift` | Colors and type |

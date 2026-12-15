@@ -81,8 +81,7 @@ enum Page {
         let ns = s as NSString
         var out = ""
         var at = 0
-        let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
-        for m in detector?.matches(in: s, range: NSRange(location: 0, length: ns.length)) ?? [] {
+        for m in detector.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
             guard let url = m.url, ["http", "https", "mailto"].contains(url.scheme ?? "") else { continue }
             out += e(ns.substring(with: NSRange(location: at, length: m.range.location - at)))
             out += "<a href=\"\(e(url.absoluteString))\">\(e(ns.substring(with: m.range)))</a>"
@@ -101,6 +100,8 @@ enum Page {
         let to = names(l.to), cc = names(l.cc)
         return [to.isEmpty ? "" : "To \(to)", cc.isEmpty ? "" : "Cc \(cc)"].filter { !$0.isEmpty }.joined(separator: "   ")
     }
+
+    private static let detector = try! NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
 
     private static func e(_ s: String) -> String { Outgoing.escape(s) }
 

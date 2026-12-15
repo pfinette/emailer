@@ -297,3 +297,18 @@ final class DartTests: XCTestCase {
         XCTAssertEqual(back, [a, Address(name: "Alicia Gelinas", email: "ag@x.org")])
     }
 }
+
+@MainActor
+final class PageMemoTests: XCTestCase {
+    func testPageIsBuiltAgainOnlyWhenTheThreadOrItsViewChanges() {
+        var l = Letter()
+        l.id = "a"
+        l.text = "Hello"
+        var c = Conversation(id: "t", history: "1", letters: [l])
+        let first = Mailroom.page(c, me: [], flip: false, pick: nil)
+        XCTAssertEqual(Mailroom.page(c, me: [], flip: false, pick: nil), first)
+        c.label("UNREAD", true)
+        XCTAssertEqual(Mailroom.page(c, me: [], flip: false, pick: nil), Page.html(c, me: []))
+        XCTAssertTrue(Mailroom.page(c, me: [], flip: false, pick: "a").contains("m pick"))
+    }
+}

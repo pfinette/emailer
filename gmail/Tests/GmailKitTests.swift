@@ -1,7 +1,7 @@
 import XCTest
-@testable import DartMini
+@testable import GmailKit
 
-final class GmailTests: XCTestCase {
+final class GmailKitTests: XCTestCase {
     func testEncodeEscapesFormAndUrlSpecials() {
         XCTAssertEqual(encode("jane+news@example.com"), "jane%2Bnews%40example.com")
         XCTAssertEqual(encode("4/0Ab cd"), "4%2F0Ab%20cd")

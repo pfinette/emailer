@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import GmailKit
 import Quartz
 import UniformTypeIdentifiers
 
@@ -100,16 +101,26 @@ final class Desk: ObservableObject {
         book = Book(demo: demo)
         connect()
         book.load(ask: false)
-        // Only while Dart is in front. In the background it shows nothing, so it asks Gmail nothing.
-        timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
-            MainActor.assumeIsolated { [weak self] in if NSApp.isActive { self?.refresh() } }
-        }
-        timer?.tolerance = 10
+        // The view is read every minute only while Dart is in front. In the background the timer stops,
+        // so Dart neither wakes nor asks Gmail anything.
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { [weak self] in self?.cameBack(); self?.refresh() }
+            MainActor.assumeIsolated { [weak self] in
+                guard let self else { return }
+                cameBack()
+                refresh()
+                timer?.invalidate()
+                timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
+                    MainActor.assumeIsolated { [weak self] in self?.refresh() }
+                }
+                timer?.tolerance = 10
+            }
         }
         NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { [weak self] in self?.awaySince = Date() }
+            MainActor.assumeIsolated { [weak self] in
+                self?.awaySince = Date()
+                self?.timer?.invalidate()
+                self?.timer = nil
+            }
         }
     }
 
@@ -125,8 +136,8 @@ final class Desk: ObservableObject {
             lists[.newsletter] = [rows[2]]
             listed = [.inbox, .bulk, .newsletter, .starred, .spamish, .rescued]
             loaded = true
-        } else if let client = OAuthClient.load() {
-            gmail = Gmail.stored(client)
+        } else if let client = OAuthClient.load(Paths.client) {
+            gmail = Gmail.stored(client, .app)
             phase = gmail == nil ? .needSignIn : .ready
             refresh()
         } else {
@@ -135,11 +146,11 @@ final class Desk: ObservableObject {
     }
 
     func signIn() {
-        guard !demo, let client = OAuthClient.load() else { return phase = .needClient }
+        guard !demo, let client = OAuthClient.load(Paths.client) else { return phase = .needClient }
         phase = .signingIn
         Task {
             do {
-                gmail = try await Gmail.signIn(client)
+                gmail = try await Gmail.signIn(client, .app, app: "Dart")
                 phase = .ready
                 error = nil
                 refresh()
@@ -291,7 +302,6 @@ final class Desk: ObservableObject {
         return c
     }
 
-    /// The inbox list, from wherever you were, except mid-reply.
     /// Ten minutes in the background bring the cover back, unless a reply is open.
     private func cameBack() {
         if let a = awaySince, Date().timeIntervalSince(a) > 600, mode != .reply { covered = true }
@@ -303,6 +313,7 @@ final class Desk: ObservableObject {
         awaySince = nil
     }
 
+    /// The inbox list, from wherever you were, except mid-reply.
     func showInbox() {
         uncover()
         guard mode != .reply else { return }
@@ -360,6 +371,7 @@ final class Desk: ObservableObject {
                 for c in fresh { seen[c.id] = c }
                 guard writing == 0, started == writes else { return retry() }
                 var next = list.compactMap { seen[$0.id] }
+                prune(keeping: list.map(\.id))
                 guard q == search else { return }
                 if q == nil {
                     if b.gated { next = next.filter { $0.at <= delivered } }
@@ -400,13 +412,22 @@ final class Desk: ObservableObject {
                 else { continue }
                 for c in fresh { seen[c.id] = c }
                 // A real read of the view, or an archive or trash meanwhile, wins over this one.
-                guard !listed.contains(b), b != box, writing == 0, started == writes else { continue }
+                // A refresh meanwhile may have pruned a thread this list counted on, so it waits for its own read.
+                guard !listed.contains(b), b != box, writing == 0, started == writes, list.allSatisfy({ seen[$0.id] != nil }) else { continue }
                 var next = list.compactMap { seen[$0.id] }
                 if b.gated { next = next.filter { $0.at <= delivered } }
                 lists[b] = next
                 listed.insert(b)
             }
         }
+    }
+
+    /// Forgets threads no view holds any more, so a day of searches and archiving doesn't pile up bodies in memory.
+    private func prune(keeping ids: [String]) {
+        var keep = Set(ids)
+        for c in rows { keep.insert(c.id) }
+        for l in lists.values { for c in l { keep.insert(c.id) } }
+        seen = seen.filter { keep.contains($0.key) }
     }
 
     private func retry() {
@@ -791,7 +812,7 @@ final class Desk: ObservableObject {
     }
 
     private func signOut() {
-        Keychain.delete()
+        Keychain.app.delete()
         gmail = nil
         phase = .needSignIn
     }

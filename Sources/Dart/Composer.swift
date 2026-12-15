@@ -48,20 +48,6 @@ final class Draft: ObservableObject {
         return false
     }
 
-    func clear() {
-        to = ""
-        cc = ""
-        bcc = ""
-        files = []
-        subject = ""
-        body = ""
-        selection = nil
-        error = nil
-        parent = nil
-        quote = nil
-        from = nil
-    }
-
     func copy() -> Draft {
         let d = Draft()
         d.take(self)
@@ -305,7 +291,7 @@ private struct Line<Field: View>: View {
     }
 }
 
-/// A To or Cc line. Typing a name lists matches from Contacts and Sent mail, best first; ↑ ↓ pick, ↵ or tab take one.
+/// A To, Cc or Bcc line. Typing a name lists matches from Contacts; ↑ ↓ pick, ↵ or tab take one.
 /// Away from the keyboard it shows names only. The addresses are there again on a click.
 private struct RecipientField: View {
     let label: String

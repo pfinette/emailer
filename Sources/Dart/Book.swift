@@ -21,9 +21,7 @@ struct Person: Sendable, Equatable {
 
 @MainActor
 final class Book {
-    private(set) var people: [Person] = [] { didSet { version += 1 } }
-    /// Goes up on every change, so a cache of `people` knows when it is stale.
-    private(set) var version = 0
+    private(set) var people: [Person] = []
     private var watching = false
 
     init(demo: Bool) {
@@ -36,18 +34,23 @@ final class Book {
         ]
     }
 
-    /// Reads Contacts. `ask` lets macOS show its permission prompt the first time.
-    /// A build without a usage description in Info.plist would crash on access, so it reads nothing.
+    /// Reads Contacts once. `ask` lets macOS show its permission prompt the first time. Later changes
+    /// arrive through the store's change notice. A build without a usage description in Info.plist would
+    /// crash on access, so it reads nothing.
     func load(ask: Bool) {
-        guard Bundle.main.object(forInfoDictionaryKey: "NSContactsUsageDescription") != nil else { return }
+        guard people.isEmpty, Bundle.main.object(forInfoDictionaryKey: "NSContactsUsageDescription") != nil else { return }
         let status = CNContactStore.authorizationStatus(for: .contacts)
         guard status == .authorized || (ask && status == .notDetermined) else { return }
         if !watching {
             watching = true
             NotificationCenter.default.addObserver(forName: .CNContactStoreDidChange, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { [weak self] in self?.load(ask: false) }
+                MainActor.assumeIsolated { [weak self] in self?.reread() }
             }
         }
+        reread()
+    }
+
+    private func reread() {
         Task {
             let read = await Task.detached { await Self.read() }.value
             if let read { people = read }
