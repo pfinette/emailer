@@ -16,6 +16,8 @@ final class Draft: ObservableObject {
     @Published var to = ""
     @Published var cc = ""
     @Published var bcc = ""
+    /// ⌘⇧C or ⌘⇧B asks the composer to open that line.
+    @Published var ask: Composer.Field?
     @Published var files: [Attachment] = []
     @Published var subject = ""
     @Published var body = "" {
@@ -82,6 +84,8 @@ struct Composer: View {
     @FocusState private var focus: Field?
     @State private var textHeight: CGFloat = 80
     @State private var headHeight: CGFloat = 0
+    /// Cc and Bcc lines opened on purpose. A line with names in it shows anyway.
+    @State private var opened: Set<Field> = []
 
     var body: some View {
         let people = c.people
@@ -91,9 +95,19 @@ struct Composer: View {
                 if let f = d.from {
                     Line(label: "From", editing: false) { Text(f.email).foregroundStyle(Theme.soft) }
                 }
-                RecipientField(label: "To", text: $d.to, people: people, focus: $focus, me: .to).zIndex(4)
-                RecipientField(label: "Cc", text: $d.cc, people: people, focus: $focus, me: .cc).zIndex(3)
-                RecipientField(label: "Bcc", text: $d.bcc, people: people, focus: $focus, me: .bcc).zIndex(2)
+                let folded = [Field.cc, .bcc].filter { !shows($0) }
+                RecipientField(label: "To", text: $d.to, people: people, focus: $focus, me: .to, reserve: folded.isEmpty ? 0 : 72)
+                    .overlay(alignment: .trailing) {
+                        HStack(spacing: 12) {
+                            ForEach(folded, id: \.self) { f in
+                                Unfold(label: f == .cc ? "Cc" : "Bcc", key: f == .cc ? "⌘⇧C" : "⌘⇧B") { open(f) }
+                            }
+                        }
+                        .padding(.trailing, 12)
+                    }
+                    .zIndex(4)
+                if shows(.cc) { RecipientField(label: "Cc", text: $d.cc, people: people, focus: $focus, me: .cc).zIndex(3) }
+                if shows(.bcc) { RecipientField(label: "Bcc", text: $d.bcc, people: people, focus: $focus, me: .bcc).zIndex(2) }
                 if !isReply {
                     Line(label: "Subject", editing: focus == .subject) {
                         TextField("", text: $d.subject).focused($focus, equals: .subject).accessibilityLabel("Subject")
@@ -144,6 +158,13 @@ struct Composer: View {
         .dropDestination(for: URL.self) { urls, _ in
             c.attach(urls.filter(\.isFileURL), to: d)
             return true
+        }
+        .onChange(of: d.ask) { if let f = d.ask { d.ask = nil; open(f) } }
+        // An empty Cc or Bcc folds away again once the cursor leaves it.
+        .onChange(of: focus) { old, _ in
+            if let old, opened.contains(old), (old == .cc ? d.cc : d.bcc).trimmingCharacters(in: .whitespaces).isEmpty {
+                opened.remove(old)
+            }
         }
         .onAppear {
             let start: Field = d.to.isEmpty ? .to : .body
@@ -299,6 +320,8 @@ private struct RecipientField: View {
     let people: [Person]
     var focus: FocusState<Composer.Field?>.Binding
     let me: Composer.Field
+    /// Room kept at the end of the line for the Cc and Bcc words.
+    var reserve: CGFloat = 0
     @State private var pick = 0
 
     /// What is being typed after the last comma.
@@ -327,6 +350,7 @@ private struct RecipientField: View {
                 .onKeyPress(.return) { take(hits) }
                 .onKeyPress(.tab) { take(hits) }
                 .onChange(of: text) { pick = 0 }
+                .padding(.trailing, reserve)
         }
         .overlay(alignment: .topLeading) {
             if !hits.isEmpty {
@@ -374,3 +398,40 @@ private struct RecipientField: View {
     }
 }
 
+
+extension Composer {
+    private func shows(_ f: Field) -> Bool {
+        opened.contains(f) || focus == f || !(f == .cc ? d.cc : d.bcc).trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    /// Shows the line first, so it exists by the time the cursor goes there.
+    private func open(_ f: Field) {
+        opened.insert(f)
+        DispatchQueue.main.async { focus = f }
+    }
+}
+
+/// "Cc" or "Bcc" at the end of the To line. A click opens that line.
+private struct Unfold: View {
+    let label: String
+    let key: String
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(label)
+                .font(Theme.sans(13))
+                .foregroundStyle(hover ? Theme.ink : Theme.soft)
+                .offset(y: Theme.drop(13))
+                .fixedSize()
+                .frame(height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .onHover { hover = $0 }
+        .help("Add \(label) \(key)")
+        .accessibilityLabel("Add \(label)")
+    }
+}

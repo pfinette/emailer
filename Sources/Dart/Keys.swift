@@ -47,6 +47,7 @@ private let thread: Section = ("Thread", [
 private let writing: Section = ("Writing", [
     ("⌘↵", "Send"),
     ("esc", "Discard, twice with text"),
+    ("⌘⇧C ⌘⇧B", "Add Cc, add Bcc"),
     ("⌘⇧A", "Attach a file"),
     ("⌘B ⌘I", "Bold, italic"),
     ("⌘K", "Link"),

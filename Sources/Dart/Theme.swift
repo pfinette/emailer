@@ -9,8 +9,8 @@ enum Theme {
     static let body = Color(nsColor: bodyNS)
     static let ink = dyn(0x222220, 0xDEDDD7)
     static let inkNS = dynNS(0x222220, 0xDEDDD7)
-    /// The cursor, in Dodo's orange for now.
-    static let caretNS = dynNS(0xEC5B13, 0xF4793A)
+    /// The cursor, a blue deep enough to see on the white field.
+    static let caretNS = dynNS(0x2A8AD4, 0x6CBEF4)
     static let caret = Color(nsColor: caretNS)
     static let soft = dyn(0x62625E, 0xA6A59E)
     /// The selected mail.
@@ -22,10 +22,11 @@ enum Theme {
     static let edge = dyn(0xDDDDD9, 0x4A4A46)
     /// The reply being written, a step lighter than the thread under it.
     static let sheet = dyn(0xFAFAF8, 0x363633)
-    /// The highlighter ink behind the selected thread, Dodo's swipe and Dodo's marker. Translucent, so overlaps darken.
-    static let marker = Color(nsColor: dynNS(0xF7883A, 0xFF6A14, alpha: 0.3, 0.55))
-    /// Send's fill, Dodo's orange taken deep enough for white text (4.7:1), the same in both themes.
-    static let signal = Color(nsColor: rgb(0xC94B0D))
+    /// The blue highlighter behind the selected thread. Translucent, so overlaps darken.
+    static let marker = Color(nsColor: dynNS(0x4FB3F0, 0x3A9EEA, alpha: 0.4, 0.42))
+    /// Send's fill, a light blue under dark text, the same in both themes.
+    static let signal = Color(nsColor: rgb(0x9CD3F5))
+    static let signalInk = Color(nsColor: rgb(0x1B2A36))
 
     /// Text starts this far in. Selections reach 12 further out.
     static let margin: CGFloat = 36
@@ -145,7 +146,7 @@ struct SendKey: View {
                 Text("Send")
             }
             .font(Theme.sans(13))
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.signalInk)
             .fixedSize()
             .offset(y: Theme.drop(13))
             .padding(.horizontal, 14)

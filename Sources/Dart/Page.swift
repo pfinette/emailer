@@ -136,8 +136,8 @@ enum Page {
     static let expandAll = "document.querySelectorAll('details.m').forEach(d => d.open = true)"
 
     private static let css = """
-    :root{color-scheme:light dark;--ink:#222220;--soft:#62625E;--body:#F3F3F1;--rule:#D9D8D3;--mark:rgba(247,136,58,.3)}
-    @media (prefers-color-scheme:dark){:root{--ink:#DEDDD7;--soft:#A6A59E;--body:#2E2E2C;--rule:#4A4A47;--mark:rgba(255,106,20,.55)}}
+    :root{color-scheme:light dark;--ink:#222220;--soft:#62625E;--body:#F3F3F1;--rule:#D9D8D3;--mark:rgba(79,179,240,.4)}
+    @media (prefers-color-scheme:dark){:root{--ink:#DEDDD7;--soft:#A6A59E;--body:#2E2E2C;--rule:#4A4A47;--mark:rgba(58,158,234,.42)}}
     html{background:var(--body);scrollbar-width:none}
     body{margin:0;padding:6px 36px 48px;font:15px/24px "Akkurat",-apple-system,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
     details.m{margin:0 0 20px}

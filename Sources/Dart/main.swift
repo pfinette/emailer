@@ -158,8 +158,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             switch (e.code, e.chars.lowercased(), cmd) {
             case (53, _, _): d.discard(r)
             case (36, _, true), (76, _, true): d.send(r)
-            case (_, "b", true) where mark(.bold), (_, "i", true) where mark(.italic), (_, "k", true) where mark(.link): break
+            case (_, "c", true) where e.flags.contains(.shift): r.ask = .cc
+            case (_, "b", true) where e.flags.contains(.shift): r.ask = .bcc
             case (_, "a", true) where e.flags.contains(.shift): d.pickFiles(for: r)
+            case (_, "b", true) where mark(.bold), (_, "i", true) where mark(.italic), (_, "k", true) where mark(.link): break
             default: return listKey(e)
             }
             return true
