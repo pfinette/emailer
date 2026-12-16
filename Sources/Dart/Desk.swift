@@ -310,7 +310,7 @@ final class Desk: ObservableObject {
         add("Search Gmail", "/") { $0.openPalette(find: true) }
         add("Sign-in mail", "⌘L") { $0.signInMail() }
         add(mode == .read ? "Open this thread in Gmail" : "Open Gmail", "⌘G") { $0.openGmail() }
-        for b in Box.allCases where b != box || search != nil { add("Go to \(b.title)", "G \(b.key.uppercased())") { $0.go(b) } }
+        for b in Box.allCases where b != box || search != nil { add("Go to \(b.title)", b == .inbox ? "B" : "G \(b.key.uppercased())") { $0.go(b) } }
         add("Deliver now", "⌘R") { $0.deliverNow() }
         if mode == .list, !archives, !rows.isEmpty { add("Trash all in \(box.title)", "⌘⌫") { $0.trashAll() } }
         add("Undo", "Z") { $0.undo() }

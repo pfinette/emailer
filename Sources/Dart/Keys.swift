@@ -17,7 +17,7 @@ private let anywhere: Section = ("Anywhere", [
     ("?", "These keys"),
 ])
 
-private let views: Section = ("Views", Box.allCases.map { ("G \($0.key.uppercased())", "Go to \($0.title)") })
+private let views: Section = ("Views", [("B", "Back to the inbox")] + Box.allCases.map { ("G \($0.key.uppercased())", "Go to \($0.title)") })
 
 private let list: Section = ("List", [
     ("J K ↑ ↓", "Move"),
