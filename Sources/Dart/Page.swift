@@ -22,10 +22,32 @@ enum Page {
         return "<!doctype html><meta charset=utf-8><style>\(css)</style>" + mails.joined()
     }
 
+    /// Each mail's body, built once. Gmail never changes a message, so its id names its body.
+    /// Tests reuse ids, so the key also carries what the body depends on.
+    nonisolated(unsafe) private static let bodies: NSCache<NSString, NSString> = {
+        let c = NSCache<NSString, NSString>()
+        c.countLimit = 1000
+        return c
+    }()
+
+    private static func body(_ l: Letter, flip: Bool = false) -> String {
+        let key = "\(l.id)/\(flip)/\(l.bulk)/\(l.text?.utf8.count ?? -1)/\(l.html?.utf8.count ?? -1)/\(l.attachments.count)" as NSString
+        if let b = bodies.object(forKey: key) { return b as String }
+        let b = build(l, flip: flip)
+        bodies.setObject(b as NSString, forKey: key)
+        return b
+    }
+
+    /// Builds these threads' bodies off the main thread, so opening one only joins finished pieces.
+    /// A long thread's links and a newsletter's HTML take tens of milliseconds.
+    static func prepare(_ cs: [Conversation]) {
+        Task.detached(priority: .utility) { for c in cs { for l in c.letters { _ = body(l) } } }
+    }
+
     /// Plain text reads best for mail people write, signature tables and all. Mail sent to a list shows its
     /// HTML, and so does mail whose text part is a stub of what the HTML says.
     /// With `flip`, a mail that has both shows the one Dart didn't pick.
-    private static func body(_ l: Letter, flip: Bool = false) -> String {
+    private static func build(_ l: Letter, flip: Bool) -> String {
         if let t = l.text, (!l.bulk && !stub(t, of: l.html)) != (flip && l.html != nil) { return "<div class=text>\(text(t))</div>" }
         // No allow-scripts: the frame runs nothing. Same origin lets Dart write the mail in and size the frame.
         if let h = l.html, !blank(h) { return "<iframe sandbox=\"allow-same-origin allow-popups allow-popups-to-escape-sandbox\" data-mail=\"\(e(h))\"></iframe>" }

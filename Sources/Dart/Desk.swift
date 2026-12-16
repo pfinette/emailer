@@ -36,8 +36,8 @@ final class Desk: ObservableObject {
     @Published private(set) var finding = false
     /// Sign-in mail opens its newest thread as soon as it arrives.
     private var openFound = false
-    @Published private(set) var rows: [Conversation] = []
-    @Published private(set) var sel = 0
+    @Published private(set) var rows: [Conversation] = [] { didSet { prepare() } }
+    @Published private(set) var sel = 0 { didSet { prepare() } }
     @Published private(set) var mode = Mode.list
     @Published private(set) var reply: Draft?
     /// New mail, written in its own window.
@@ -94,6 +94,12 @@ final class Desk: ObservableObject {
     private var timer: Timer?
 
     var current: Conversation? { rows.indices.contains(sel) ? rows[sel] : nil }
+
+    /// The selected thread and its neighbours get their pages ready, so Enter, E, J and K find them built.
+    private func prepare() {
+        let lo = min(max(sel - 1, 0), rows.count)
+        Page.prepare(Array(rows[lo..<min(max(sel + 2, lo), rows.count)]))
+    }
     var people: [Person] { book.people }
 
     init() {
