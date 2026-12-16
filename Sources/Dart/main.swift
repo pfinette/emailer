@@ -115,6 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc private func palette() { showInbox(); desk.openPalette() }
     @objc private func searchGmail() { showInbox(); desk.openPalette(find: true) }
     @objc private func signInMail() { showInbox(); desk.signInMail() }
+    @objc private func openGmail() { desk.openGmail() }
 
     @objc private func showInbox() {
         window?.makeKeyAndOrderFront(nil)
@@ -180,6 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         if cmd, e.chars == "k" { d.openPalette(); return true }
         if cmd, e.chars == "l" { d.signInMail(); return true }
+        if cmd, e.chars == "g" { d.openGmail(); return true }
         if d.showsCover {
             // Only keys that show no mail. Everything else waits until esc lifts the cover.
             guard e.flags.isDisjoint(with: [.command, .control, .option]), !e.repeats else { return false }
@@ -278,6 +280,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         file.addItem(withTitle: "Commands…", action: #selector(palette), keyEquivalent: "k").target = self
         file.addItem(withTitle: "Search Gmail…", action: #selector(searchGmail), keyEquivalent: "").target = self
         file.addItem(withTitle: "Sign-in Mail", action: #selector(signInMail), keyEquivalent: "l").target = self
+        file.addItem(withTitle: "Open in Gmail", action: #selector(openGmail), keyEquivalent: "g").target = self
         let edit = NSMenu(title: "Edit")
         edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
         edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")

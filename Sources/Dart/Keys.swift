@@ -9,6 +9,7 @@ private let anywhere: Section = ("Anywhere", [
     ("/", "Search Gmail"),
     ("⌘K", "Commands"),
     ("⌘L", "Sign-in mail"),
+    ("⌘G", "Open in Gmail"),
     ("⌘R", "Deliver the quiet views now"),
     ("Z", "Undo"),
     ("⌘0", "Bring the window back"),

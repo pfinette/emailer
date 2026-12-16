@@ -229,6 +229,14 @@ final class Desk: ObservableObject {
              title: "Sign-in mail", open: true)
     }
 
+    /// ⌘G opens Gmail in the browser, at the open thread if there is one, signed in as Dart's account.
+    func openGmail() {
+        var url = "https://mail.google.com/mail/"
+        if !email.isEmpty, let a = email.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) { url += "?authuser=\(a)" }
+        if mode == .read, let t = current { url += "#all/\(t.id)" } else { url += "#inbox" }
+        if let u = URL(string: url) { NSWorkspace.shared.open(u) }
+    }
+
     // MARK: Palette
 
     struct Command: Identifiable {
@@ -301,6 +309,7 @@ final class Desk: ObservableObject {
         add("Compose", "C") { $0.newMail() }
         add("Search Gmail", "/") { $0.openPalette(find: true) }
         add("Sign-in mail", "⌘L") { $0.signInMail() }
+        add(mode == .read ? "Open this thread in Gmail" : "Open Gmail", "⌘G") { $0.openGmail() }
         for b in Box.allCases where b != box || search != nil { add("Go to \(b.title)", "G \(b.key.uppercased())") { $0.go(b) } }
         add("Deliver now", "⌘R") { $0.deliverNow() }
         if mode == .list, !archives, !rows.isEmpty { add("Trash all in \(box.title)", "⌘⌫") { $0.trashAll() } }
