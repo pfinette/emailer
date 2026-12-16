@@ -1,5 +1,5 @@
 import XCTest
-@testable import Dart
+@testable import Emailer
 
 final class LetterTests: XCTestCase {
     func testAddressesSplitOutsideQuotesAndFlagJunk() {

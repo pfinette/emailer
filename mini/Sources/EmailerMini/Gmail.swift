@@ -1,14 +1,14 @@
 import Foundation
 import GmailKit
 
-// Dart Mini's Gmail calls, on top of GmailKit: list unread inbox mail and check it is still waiting.
+// Emailer Mini's Gmail calls, on top of GmailKit: list unread inbox mail and check it is still waiting.
 
 enum Paths {
     static let dir: URL = {
         let config = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config")
-        let dir = config.appendingPathComponent("dart-mini")
-        // Darty's folder, from before the rename, moves over once. It fails harmlessly after that.
-        try? FileManager.default.moveItem(at: config.appendingPathComponent("darty"), to: dir)
+        let dir = config.appendingPathComponent("emailer-mini")
+        // Dart Mini's folder, from before the rename, moves over once. It fails harmlessly after that.
+        try? FileManager.default.moveItem(at: config.appendingPathComponent("dart-mini"), to: dir)
         return dir
     }()
     static let client = dir.appendingPathComponent("client.json")
@@ -22,8 +22,8 @@ enum Paths {
 }
 
 extension Keychain {
-    /// Dart Mini's read-only sign-in.
-    static let app = Keychain(service: "local.dartmini.readonly")
+    /// Emailer Mini's read-only sign-in. Dart Mini's, from before the rename, moves over once.
+    static let app = Keychain(service: "local.emailermini.readonly", old: "local.dartmini.readonly")
     /// Older sign-ins with full Gmail access, deleted at launch.
     static let retired = [Keychain(service: "local.dartmini"), Keychain(service: "local.darty")]
 }
@@ -40,7 +40,7 @@ extension Gmail {
     }
 
     /// The ids still unread in the inbox, in one call however many wait. Mail read, archived or deleted
-    /// in Dart or Gmail drops out, and so does the dot.
+    /// in Emailer or Gmail drops out, and so does the dot.
     func stillUnread(_ ids: [String]) async throws -> Set<String> {
         struct Ref: Decodable { let id: String }
         struct List: Decodable { let messages: [Ref]?; let nextPageToken: String? }

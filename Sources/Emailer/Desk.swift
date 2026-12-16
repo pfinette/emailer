@@ -17,8 +17,8 @@ final class Desk: ObservableObject {
 
     /// Opens the keys sheet, which the app delegate owns.
     var onKeys: (() -> Void)?
-    /// A cover over the views at launch and after ten minutes away, so opening Dart shows no mail.
-    /// Dart Mini's dot and esc lift it. Search and new mail work under it.
+    /// A cover over the views at launch and after ten minutes away, so opening Emailer shows no mail.
+    /// Emailer Mini's dot and esc lift it. Search and new mail work under it.
     @Published private(set) var covered: Bool
     private var awaySince: Date?
     var showsCover: Bool { covered && search == nil && phase == .ready }
@@ -50,7 +50,7 @@ final class Desk: ObservableObject {
     /// Goes up on ";", so the open page expands every mail.
     @Published private(set) var expand = 0
 
-    let demo = ProcessInfo.processInfo.environment["DART_DEMO"] != nil
+    let demo = ProcessInfo.processInfo.environment["EMAILER_DEMO"] != nil
     let book: Book
     private(set) var email = ""
     /// The account and its send-as addresses, lowercased: "me" in the list, "you" in a thread, never in reply all.
@@ -60,7 +60,7 @@ final class Desk: ObservableObject {
     /// The thread whose remote images are showing, after I, keyed by the thread and its mails.
     /// New mail in that thread turns them off again.
     @Published private(set) var images: String?
-    /// The thread H shows the other way round: text where Dart picked HTML, or HTML where it picked text.
+    /// The thread H shows the other way round: text where Emailer picked HTML, or HTML where it picked text.
     @Published private(set) var flipped: String?
     /// The mail in the open thread that N and P landed on, and that R, A and F answer. Nil means the newest.
     @Published private(set) var picked: (thread: String, letter: String)?
@@ -104,14 +104,14 @@ final class Desk: ObservableObject {
 
     init() {
         delivered = UserDefaults.standard.object(forKey: "delivered") as? Date ?? Date()
-        covered = !demo || ProcessInfo.processInfo.environment["DART_DEMO"] == "cover"
+        covered = !demo || ProcessInfo.processInfo.environment["EMAILER_DEMO"] == "cover"
         // Files opened in Quick Look live only until the next launch.
         try? FileManager.default.removeItem(at: Self.cache)
         book = Book(demo: demo)
         connect()
         book.load(ask: false)
-        // The view is read every minute only while Dart is in front. In the background the timer stops,
-        // so Dart neither wakes nor asks Gmail anything.
+        // The view is read every minute only while Emailer is in front. In the background the timer stops,
+        // so Emailer neither wakes nor asks Gmail anything.
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { [weak self] in
                 guard let self else { return }
@@ -139,7 +139,7 @@ final class Desk: ObservableObject {
             mine = [email]
             phase = .ready
             // =loading stays on the first read.
-            if ProcessInfo.processInfo.environment["DART_DEMO"] == "loading" { return }
+            if ProcessInfo.processInfo.environment["EMAILER_DEMO"] == "loading" { return }
             rows = Self.demoRows(Date())
             lists[.bulk] = [rows[4]]
             lists[.newsletter] = [rows[2]]
@@ -159,7 +159,7 @@ final class Desk: ObservableObject {
         phase = .signingIn
         Task {
             do {
-                gmail = try await Gmail.signIn(client, .app, app: "Dart", scope: Gmail.modify)
+                gmail = try await Gmail.signIn(client, .app, app: "Emailer", scope: Gmail.modify)
                 phase = .ready
                 error = nil
                 refresh()
@@ -229,7 +229,7 @@ final class Desk: ObservableObject {
              title: "Sign-in mail", open: true)
     }
 
-    /// ⌘G opens Gmail in the browser, at the open thread if there is one, signed in as Dart's account.
+    /// ⌘G opens Gmail in the browser, at the open thread if there is one, signed in as Emailer's account.
     func openGmail() {
         var url = "https://mail.google.com/mail/"
         if !email.isEmpty, let a = email.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) { url += "?authuser=\(a)" }
@@ -298,7 +298,7 @@ final class Desk: ObservableObject {
             if !files.isEmpty { add("Quick Look the files", "Space") { $0.peek() } }
             if target?.attachments.isEmpty == false { add("Save this mail's files to Downloads", "⌘S") { $0.saveFiles() } }
             if t.letters.contains(where: { $0.html != nil && $0.text != nil }) {
-                add(flipped == t.id ? "Show as Dart chose" : "Show the other version, text or HTML", "H") { $0.toggleView() }
+                add(flipped == t.id ? "Show as Emailer chose" : "Show the other version, text or HTML", "H") { $0.toggleView() }
             }
             if t.letters.count > 1 {
                 add("Next mail down the thread", "N") { $0.pick(1) }
@@ -494,7 +494,7 @@ final class Desk: ObservableObject {
 
     private static func imageKey(_ c: Conversation) -> String { ([c.id] + c.letters.map(\.id)).joined(separator: "/") }
 
-    /// H, for mail Dart shows the wrong way. Every other thread keeps Dart's choice.
+    /// H, for mail Emailer shows the wrong way. Every other thread keeps Emailer's choice.
     func toggleView() {
         guard mode != .list, let c = current else { return }
         flipped = flipped == c.id ? nil : c.id
@@ -794,7 +794,7 @@ final class Desk: ObservableObject {
         }
     }
 
-    private static let cache = FileManager.default.temporaryDirectory.appending(path: "dart-files")
+    private static let cache = FileManager.default.temporaryDirectory.appending(path: "emailer-files")
 
     /// Writes the files to `dir` under names not yet taken there, or to the cache, one folder per message.
     private func fetch(_ list: [Attachment], into dir: URL?, then: @escaping @MainActor ([URL]) -> Void) {
@@ -861,7 +861,7 @@ final class Desk: ObservableObject {
         }
     }
 
-    /// DART_DEMO=1 shows these and talks to no one.
+    /// EMAILER_DEMO=1 shows these and talks to no one.
     private static func demoRows(_ now: Date) -> [Conversation] {
         func letter(_ id: String, _ from: String, _ subject: String, _ ago: Double, unread: Bool = false, text: String? = nil, html: String? = nil) -> Letter {
             var l = Letter()
@@ -899,11 +899,11 @@ final class Desk: ObservableObject {
         ]
     }
 
-    /// For screenshots: DART_DEMO=read opens the first thread, =reply replies to it, =html opens the newsletter, =images with its images,
+    /// For screenshots: EMAILER_DEMO=read opens the first thread, =reply replies to it, =html opens the newsletter, =images with its images,
     /// =forward forwards the first thread, =peek shows its file, =compose opens a new mail,
     /// =bulk and =empty open the quiet group.
     func demoStart() {
-        switch ProcessInfo.processInfo.environment["DART_DEMO"] {
+        switch ProcessInfo.processInfo.environment["EMAILER_DEMO"] {
         case "read": open()
         case "html": select(2); open()
         case "images": select(2); open(); toggleImages()
@@ -945,7 +945,7 @@ func freeName(in dir: URL, _ name: String) -> URL {
     return url
 }
 
-/// Quick Look on Dart's own files.
+/// Quick Look on Emailer's own files.
 @MainActor
 final class Peek: NSObject, QLPreviewPanelDataSource {
     static let shared = Peek()

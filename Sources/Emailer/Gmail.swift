@@ -1,15 +1,15 @@
 import Foundation
 import GmailKit
 
-// Dart's Gmail calls, on top of GmailKit: list the threads under a label or a search, read a thread
+// Emailer's Gmail calls, on top of GmailKit: list the threads under a label or a search, read a thread
 // in full, change its labels, trash and untrash it, and send.
 
 enum Paths {
     static let dir: URL = {
         let config = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config")
-        let dir = config.appendingPathComponent("dart")
-        // Telex's folder, from before the rename, moves over once. It fails harmlessly after that.
-        try? FileManager.default.moveItem(at: config.appendingPathComponent("telex"), to: dir)
+        let dir = config.appendingPathComponent("emailer")
+        // Dart's folder, from before the rename, moves over once. It fails harmlessly after that.
+        try? FileManager.default.moveItem(at: config.appendingPathComponent("dart"), to: dir)
         return dir
     }()
     static let client = dir.appendingPathComponent("client.json")
@@ -22,8 +22,8 @@ enum Paths {
 }
 
 extension Keychain {
-    /// Dart's sign-in. Telex's, from before the rename, moves over once.
-    static let app = Keychain(service: "local.dart", old: "local.telex")
+    /// Emailer's sign-in. Dart's, from before the rename, moves over once.
+    static let app = Keychain(service: "local.emailer", old: "local.dart")
 }
 
 extension Gmail {
@@ -92,7 +92,7 @@ extension Gmail {
     /// Send a raw RFC 5322 message. A reply names its thread so Gmail files it there.
     /// Through Gmail's upload endpoint, which takes messages up to 35 MB where the plain call stops at 5.
     func send(_ raw: String, thread: String?) async throws {
-        let b = "dart-upload-\(UUID().uuidString)"
+        let b = "emailer-upload-\(UUID().uuidString)"
         let meta = try JSONEncoder().encode(["threadId": thread])
         var body = Data("--\(b)\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".utf8) + meta
         body += Data("\r\n--\(b)\r\nContent-Type: message/rfc822\r\n\r\n\(raw)\r\n--\(b)--\r\n".utf8)

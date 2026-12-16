@@ -4,7 +4,7 @@ import Foundation
 import Network
 import Security
 
-// Gmail over REST, shared by Dart and Dart Mini. OAuth for a desktop client with a loopback
+// Gmail over REST, shared by Emailer and Emailer Mini. OAuth for a desktop client with a loopback
 // redirect and PKCE, the refresh token in the Keychain, and authorized calls. Each app adds the
 // Gmail calls it makes in an extension of `Gmail`.
 
@@ -81,9 +81,9 @@ public struct Keychain: Sendable {
 public actor Gmail {
     private static let api = "https://gmail.googleapis.com/gmail/v1/users/me"
     private static let tokenURL = URL(string: "https://oauth2.googleapis.com/token")!
-    /// Read, label, trash and send. Dart's scope.
+    /// Read, label, trash and send. Emailer's scope.
     public static let modify = "https://www.googleapis.com/auth/gmail.modify"
-    /// Read only. Dart Mini's scope, since it only lists mail.
+    /// Read only. Emailer Mini's scope, since it only lists mail.
     public static let readonly = "https://www.googleapis.com/auth/gmail.readonly"
     private static let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
@@ -192,7 +192,7 @@ public actor Gmail {
         _ = try await authed(req)
     }
 
-    /// Sends with the access token. When Gmail says the account calls too fast, as during Dart's reads at launch,
+    /// Sends with the access token. When Gmail says the account calls too fast, as during Emailer's reads at launch,
     /// it waits and tries again, so a file, an archive or a send doesn't fail on someone else's burst.
     public func authed(_ req: URLRequest) async throws -> Data {
         for wait in [1.0, 2, 4, 8] {
@@ -252,7 +252,7 @@ public actor Gmail {
 /// Waits on 127.0.0.1 for Google's redirect and hands back the code.
 private final class Loopback: @unchecked Sendable {
     private let listener: NWListener
-    private let queue = DispatchQueue(label: "dart.loopback")
+    private let queue = DispatchQueue(label: "emailer.loopback")
     // Every handler runs on `queue`, so these need no lock.
     private var cont: CheckedContinuation<(String, String), Error>?
     private var redirect = ""

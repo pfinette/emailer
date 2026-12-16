@@ -1,5 +1,5 @@
 import XCTest
-@testable import Dart
+@testable import Emailer
 
 final class OutgoingTests: XCTestCase {
     let sig = Outgoing.signOff("Cheers,\r\nAna\n\nSent from Post\n\n \n")

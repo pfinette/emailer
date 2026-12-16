@@ -2,7 +2,7 @@
 
 import PackageDescription
 
-// Gmail sign-in and REST plumbing, shared by Dart and Dart Mini.
+// Gmail sign-in and REST plumbing, shared by Emailer and Emailer Mini.
 
 let package = Package(
     name: "GmailKit",

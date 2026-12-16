@@ -130,17 +130,17 @@ private struct Screen: View {
         case .starting:
             Loading(line: "Reading the inbox")
         case .needClient:
-            Message(head: "Add a client file", sentence: "Save your Google OAuth client as ~/.config/dart/client.json, then reopen Dart.")
+            Message(head: "Add a client file", sentence: "Save your Google OAuth client as ~/.config/emailer/client.json, then reopen Emailer.")
         case .needSignIn:
             VStack(alignment: .leading, spacing: 0) {
-                Message(head: "Sign in", sentence: "Dart needs Gmail access to read, send and file mail.").fixedSize(horizontal: false, vertical: true)
+                Message(head: "Sign in", sentence: "Emailer needs Gmail access to read, send and file mail.").fixedSize(horizontal: false, vertical: true)
                 Key(title: "Sign in") { d.signIn() }.padding(.horizontal, Theme.margin).padding(.top, 20)
                 Spacer(minLength: 0)
             }
         case .signingIn:
-            Message(head: "Finish in your browser", sentence: "Dart waits five minutes for Google's consent screen.")
+            Message(head: "Finish in your browser", sentence: "Emailer waits five minutes for Google's consent screen.")
         case .ready where d.showsCover:
-            Loading(line: "Dart Mini dots when mail comes.")
+            Loading(line: "Emailer Mini dots when mail comes.")
         case .ready where d.mode != .list && d.current != nil:
             ThreadView(d: d)
         case .ready where !d.loaded && d.box == .inbox:
@@ -181,7 +181,7 @@ extension Screen {
     private var empty: String {
         if d.search != nil { return d.searchTitle == "Sign-in mail" ? "No sign-in mail in the last 30 minutes." : "Gmail found nothing." }
         return switch d.box {
-        case .inbox: "Nothing here. Dart Mini says when new mail arrives."
+        case .inbox: "Nothing here. Emailer Mini says when new mail arrives."
         case _ where d.box.gated: "Nothing delivered. The next delivery is at \(when(Delivery.next(Date()))), and ⌘R delivers now."
         default: "Nothing here."
         }
@@ -189,19 +189,19 @@ extension Screen {
 }
 
 /// Until the first read arrives: the name on a stroke of the highlighter, and what is being read.
-/// Dart on its swipe, with one line under it: while the inbox loads, and as the cover.
+/// Emailer on its swipe, with one line under it: while the inbox loads, and as the cover.
 private struct Loading: View {
     let line: String
 
     var body: some View {
         VStack(spacing: 18) {
             // The plane flies off the end of the stroke, as if it drew it.
-            Text("Dart").font(Theme.bold(48)).tracking(-1).foregroundStyle(Theme.ink)
+            Text("Emailer").font(Theme.bold(48)).tracking(-1).foregroundStyle(Theme.ink)
                 .padding(.leading, 30).padding(.trailing, 40)
                 .background {
                     ZStack {
-                        Swipe(seed: "dart").fill(Theme.marker)
-                        Swipe(seed: "dart", pools: true).fill(Theme.marker.opacity(0.6))
+                        Swipe(seed: "emailer").fill(Theme.marker)
+                        Swipe(seed: "emailer", pools: true).fill(Theme.marker.opacity(0.6))
                     }
                     .offset(y: 6)
                 }
@@ -214,7 +214,7 @@ private struct Loading: View {
     }
 }
 
-/// Dart's paper plane in two layers: ink that follows the theme, and an orange body like the app icon.
+/// Emailer's paper plane in two layers: ink that follows the theme, and an orange body like the app icon.
 private struct PlaneMark: View {
     private static let ink = load("plane-ink"), tint = load("plane-tint")
 
@@ -412,7 +412,7 @@ enum Mailroom {
         _ = web
         Task {
             let rule = #"[{"trigger":{"url-filter":"^https?:"},"action":{"type":"block"}}]"#
-            guard let list = try? await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "dart.remote", encodedContentRuleList: rule) else { return }
+            guard let list = try? await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "emailer.remote", encodedContentRuleList: rule) else { return }
             web.configuration.userContentController.add(list)
             block = list
             if let (h, r) = pending { show(h, remote: r) }
@@ -432,7 +432,7 @@ enum Mailroom {
         web.loadHTMLString(html, baseURL: nil)
     }
 
-    /// The view only ever shows the page Dart hands it. Clicked web links go to the browser; forms,
+    /// The view only ever shows the page Emailer hands it. Clicked web links go to the browser; forms,
     /// redirects and everything else that would leave the page are cancelled.
     private final class Delegate: NSObject, WKNavigationDelegate {
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
@@ -440,9 +440,9 @@ enum Mailroom {
             if action.navigationType == .linkActivated, let url = action.request.url, ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") {
                 NSWorkspace.shared.open(url)
             }
-            // A clicked file name in the page, as dart-file:<message>/<index>. A frame in a mail can't open one.
-            if action.navigationType == .linkActivated, let url = action.request.url, url.scheme == "dart-file" {
-                let p = url.absoluteString.dropFirst("dart-file:".count).split(separator: "/")
+            // A clicked file name in the page, as emailer-file:<message>/<index>. A frame in a mail can't open one.
+            if action.navigationType == .linkActivated, let url = action.request.url, url.scheme == "emailer-file" {
+                let p = url.absoluteString.dropFirst("emailer-file:".count).split(separator: "/")
                 if p.count == 2, let i = Int(p[1]) { await MainActor.run { Mailroom.onFile?(String(p[0]), i) } }
             }
             return action.request.url?.scheme == "about" ? .allow : .cancel

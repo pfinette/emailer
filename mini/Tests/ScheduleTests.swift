@@ -1,5 +1,5 @@
 import XCTest
-@testable import DartMini
+@testable import EmailerMini
 
 final class ScheduleTests: XCTestCase {
     private var cal: Calendar {

@@ -3,8 +3,8 @@ import ServiceManagement
 import Combine
 import SwiftUI
 
-// Dart Mini: Gmail checked on a schedule. Dart Mini is a paper plane in the menu bar that dots
-// when new mail arrived. A click on the dot opens Dart on the inbox.
+// Emailer Mini: Gmail checked on a schedule. Emailer Mini is a paper plane in the menu bar that dots
+// when new mail arrived. A click on the dot opens Emailer on the inbox.
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation, NSMenuDelegate {
@@ -18,8 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var menu: NSMenu!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // DART_MINI_APPEARANCE=dark|light pins the appearance, for screenshots.
-        switch ProcessInfo.processInfo.environment["DART_MINI_APPEARANCE"] {
+        // EMAILER_MINI_APPEARANCE=dark|light pins the appearance, for screenshots.
+        switch ProcessInfo.processInfo.environment["EMAILER_MINI_APPEARANCE"] {
         case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
         case "light": NSApp.appearance = NSAppearance(named: .aqua)
         default: break
@@ -27,7 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         installMenu()
         installStatus()
 
-        // Dart Mini starts with the Mac. It asks once, so switching it off in System Settings sticks.
+        // Emailer Mini starts with the Mac. It asks once, so switching it off in System Settings sticks.
         if !carrier.demo, !UserDefaults.standard.bool(forKey: "loginItem"), (try? SMAppService.mainApp.register()) != nil {
             UserDefaults.standard.set(true, forKey: "loginItem")
         }
@@ -37,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false
         )
-        window.title = "Dart Mini"
+        window.title = "Emailer Mini"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
@@ -63,26 +63,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         syncStatus()
     }
 
-    /// Before Dart Mini is signed in there is nothing to go back to, so closing quits.
+    /// Before Emailer Mini is signed in there is nothing to go back to, so closing quits.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if carrier.phase != .ready { NSApp.terminate(nil) }
         return false
     }
 
     /// The plane dots while new mail waits and dims while Gmail can't be reached.
-    /// While it dots, a click opens Dart instead of the menu.
+    /// While it dots, a click opens Emailer instead of the menu.
     private func syncStatus() {
         status.button?.image = carrier.waiting ? MenuPlane.waiting : MenuPlane.plain
         status.menu = carrier.waiting ? nil : menu
         status.button?.appearsDisabled = carrier.error != nil
     }
 
-    /// Dart Mini has no menu bar of its own, so this menu exists for its key equivalents.
+    /// Emailer Mini has no menu bar of its own, so this menu exists for its key equivalents.
     private func installMenu() {
         let bar = NSMenu()
         let app = NSMenu()
-        app.addItem(withTitle: "Hide Dart Mini", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        app.addItem(withTitle: "Quit Dart Mini", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        app.addItem(withTitle: "Hide Emailer Mini", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        app.addItem(withTitle: "Quit Emailer Mini", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let file = NSMenu(title: "File")
         file.addItem(withTitle: "Fetch Now", action: #selector(fetchNow), keyEquivalent: "r").target = self
         file.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
@@ -94,17 +94,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         NSApp.mainMenu = bar
     }
 
-    /// Click the plane for a menu, or for Dart while it dots.
+    /// Click the plane for a menu, or for Emailer while it dots.
     private func installStatus() {
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         // A saved name lets macOS keep the icon where it was dragged, across launches and reinstalls.
-        status.autosaveName = "dartmini"
-        status.button?.setAccessibilityLabel("Dart Mini")
+        status.autosaveName = "emailermini"
+        status.button?.setAccessibilityLabel("Emailer Mini")
         status.button?.target = self
-        status.button?.action = #selector(openDart)
+        status.button?.action = #selector(openEmailer)
         menu = NSMenu()
         menu.delegate = self
-        menu.addItem(withTitle: "Open Dart", action: #selector(openDart), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Open Emailer", action: #selector(openEmailer), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Fetch Now", action: #selector(fetchNow), keyEquivalent: "").target = self
         menu.addItem(.separator())
         headline = menu.addItem(withTitle: "", action: nil, keyEquivalent: "")
@@ -115,7 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             item.tag = n
         }
         menu.addItem(withTitle: "Deliver Every", action: nil, keyEquivalent: "").submenu = every
-        menu.addItem(withTitle: "Quit Dart Mini", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: "Quit Emailer Mini", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         status.menu = menu
     }
 
@@ -139,7 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     @objc private func setEvery(_ item: NSMenuItem) { carrier.setEvery(item.tag) }
     @objc private func fetchNow() { carrier.fetchNow() }
-    @objc private func openDart() { carrier.handOff() }
+    @objc private func openEmailer() { carrier.handOff() }
 }
 
 /// Shows the window while a sign-in needs it, and hides it otherwise.
@@ -162,7 +162,7 @@ final class Keeper {
         if idle {
             window.orderOut(nil)
         } else if activate {
-            // A menu bar click doesn't activate Dart Mini, so force it.
+            // A menu bar click doesn't activate Emailer Mini, so force it.
             NSApp.activate(ignoringOtherApps: true)
             window.makeKeyAndOrderFront(nil)
         } else {

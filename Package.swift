@@ -3,11 +3,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "Dart",
+    name: "Emailer",
     platforms: [.macOS(.v15)],
     dependencies: [.package(path: "gmail")],
     targets: [
-        .executableTarget(name: "Dart", dependencies: [.product(name: "GmailKit", package: "gmail")], path: "Sources/Dart"),
-        .testTarget(name: "DartTests", dependencies: ["Dart"], path: "Tests"),
+        .executableTarget(name: "Emailer", dependencies: [.product(name: "GmailKit", package: "gmail")], path: "Sources/Emailer"),
+        .testTarget(name: "EmailerTests", dependencies: ["Emailer"], path: "Tests"),
     ]
 )

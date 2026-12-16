@@ -1,7 +1,7 @@
 import AppKit
 
 /// The cursor in text fields and the mail body: a steady blue underscore under the next letter, as in a terminal.
-/// Dart hides AppKit's cursor and lays its own under the baseline. It rides on the text view SwiftUI made
+/// Emailer hides AppKit's cursor and lays its own under the baseline. It rides on the text view SwiftUI made
 /// rather than replacing it, and shows only in the window you type in.
 @MainActor
 enum Caret {

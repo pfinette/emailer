@@ -1,8 +1,8 @@
 import XCTest
 import AppKit
-@testable import Dart
+@testable import Emailer
 
-final class DartTests: XCTestCase {
+final class EmailerTests: XCTestCase {
     private func letter(_ id: String, _ from: String, at: Double, labels: Set<String> = ["INBOX"]) -> Letter {
         var l = Letter()
         l.id = id

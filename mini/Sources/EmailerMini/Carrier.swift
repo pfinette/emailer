@@ -3,10 +3,10 @@ import Foundation
 import GmailKit
 
 // The mail carrier: the schedule and the Gmail connection. Each round notes new
-// unread inbox mail, and the dot shows until Dart opens it. A 30-second timer and
+// unread inbox mail, and the dot shows until Emailer opens it. A 30-second timer and
 // the wake notification check whether a round is due.
 
-/// What survives a restart, in ~/.config/dart-mini/state.json. Older files with a `rows` key still load.
+/// What survives a restart, in ~/.config/emailer-mini/state.json. Older files with a `rows` key still load.
 struct Saved: Codable {
     /// The last round, in epoch seconds. The next one asks for mail after it.
     var last: Int64
@@ -15,7 +15,7 @@ struct Saved: Codable {
     var early: Int
     /// Ids the last round's search listed. Rounds overlap, and these keep the overlap from counting mail twice.
     var seen: [String]?
-    /// Unread inbox mail delivered and not yet handed to Dart. The dot shows while it holds any.
+    /// Unread inbox mail delivered and not yet handed to Emailer. The dot shows while it holds any.
     var waiting: [String]?
 }
 
@@ -39,7 +39,7 @@ final class Carrier: ObservableObject {
     @Published private(set) var saved: Saved
     @Published private(set) var error: String?
 
-    let demo = ProcessInfo.processInfo.environment["DART_MINI_DEMO"] != nil
+    let demo = ProcessInfo.processInfo.environment["EMAILER_MINI_DEMO"] != nil
     private var gmail: Gmail?
     private var fetching = false
     private var checking = false
@@ -66,8 +66,8 @@ final class Carrier: ObservableObject {
 
     private func connect() {
         if demo {
-            // DART_MINI_DEMO=signin shows the sign-in screen.
-            phase = ProcessInfo.processInfo.environment["DART_MINI_DEMO"] == "signin" ? .needSignIn : .ready
+            // EMAILER_MINI_DEMO=signin shows the sign-in screen.
+            phase = ProcessInfo.processInfo.environment["EMAILER_MINI_DEMO"] == "signin" ? .needSignIn : .ready
         } else if let client = OAuthClient.load(Paths.client) {
             Keychain.retired.forEach { $0.delete() }
             gmail = Gmail.stored(client, .app)
@@ -82,7 +82,7 @@ final class Carrier: ObservableObject {
         phase = .signingIn
         Task {
             do {
-                gmail = try await Gmail.signIn(client, .app, app: "Dart Mini", scope: Gmail.readonly)
+                gmail = try await Gmail.signIn(client, .app, app: "Emailer Mini", scope: Gmail.readonly)
                 phase = .ready
                 error = nil
                 tick()
@@ -115,11 +115,11 @@ final class Carrier: ObservableObject {
         tick()
     }
 
-    /// A click on the dot: Dart opens on the inbox, and the dot goes. Without Dart, Gmail opens in the browser.
+    /// A click on the dot: Emailer opens on the inbox, and the dot goes. Without Emailer, Gmail opens in the browser.
     func handOff() {
         saved.waiting = []
         save()
-        if !NSWorkspace.shared.open(URL(string: "dart://inbox")!) {
+        if !NSWorkspace.shared.open(URL(string: "emailer://inbox")!) {
             NSWorkspace.shared.open(URL(string: "https://mail.google.com/mail/")!)
         }
     }
@@ -137,8 +137,8 @@ final class Carrier: ObservableObject {
                 if let gmail {
                     listed = try await gmail.unread(after: after, before: now)
                 } else if demo {
-                    // DART_MINI_DEMO=empty delivers nothing, to show the quiet icon.
-                    listed = ProcessInfo.processInfo.environment["DART_MINI_DEMO"] == "empty" ? [] : ["demo-\(Int(now.timeIntervalSince1970))"]
+                    // EMAILER_MINI_DEMO=empty delivers nothing, to show the quiet icon.
+                    listed = ProcessInfo.processInfo.environment["EMAILER_MINI_DEMO"] == "empty" ? [] : ["demo-\(Int(now.timeIntervalSince1970))"]
                 } else {
                     return
                 }
@@ -156,7 +156,7 @@ final class Carrier: ObservableObject {
     }
 
     /// Drops waiting mail that was read, archived or deleted elsewhere. Runs at launch, on wake and on every
-    /// tick between rounds, so mail answered in Dart or Gmail takes the dot with it. A failed check keeps it all.
+    /// tick between rounds, so mail answered in Emailer or Gmail takes the dot with it. A failed check keeps it all.
     private func recheck() {
         guard let gmail, let ids = saved.waiting, !ids.isEmpty, !checking else { return }
         checking = true

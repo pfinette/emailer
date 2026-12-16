@@ -1,6 +1,6 @@
 import Foundation
 
-// What Dart sends. The plain part is the markdown as typed, the HTML part is
+// What Emailer sends. The plain part is the markdown as typed, the HTML part is
 // light markup with no font, size or color. Both end in the sign-off, then the
 // footer under "-- " when there is one, then the quoted mail in Gmail's own
 // format, so Gmail folds it away.
@@ -220,7 +220,7 @@ enum Outgoing {
     /// Files must carry their bytes. With files the message is multipart/mixed around the two text parts.
     static func mime(to: [Address], cc: [Address], bcc: [Address] = [], from: Address? = nil, subject: String, body: String, signOff: [String],
                      footer: [String] = [], quote: Quote? = nil, files: [Attachment] = [], inReplyTo: String = "", references: String = "",
-                     boundary: String = "dart-\(UUID().uuidString)") -> String {
+                     boundary: String = "emailer-\(UUID().uuidString)") -> String {
         var h = from.map { ["From: \(address($0))"] } ?? []
         h.append("To: \(to.map(address).joined(separator: ",\r\n "))")
         if !cc.isEmpty { h.append("Cc: \(cc.map(address).joined(separator: ",\r\n "))") }
