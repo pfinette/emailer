@@ -152,6 +152,8 @@ private struct Screen: View {
                     Rows(d: d)
                 } else if !d.loaded {
                     Spacer(minLength: 0)
+                } else if d.search == nil, d.box == .inbox || d.box.gated {
+                    Rest(d: d)
                 } else {
                     Text(empty).font(Theme.sans(15)).foregroundStyle(Theme.soft).offset(y: Theme.drop(15))
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Theme.margin).padding(.top, 18)
@@ -180,11 +182,35 @@ private struct Message: View {
 extension Screen {
     private var empty: String {
         if d.search != nil { return d.searchTitle == "Sign-in mail" ? "No sign-in mail in the last 30 minutes." : "Gmail found nothing." }
-        return switch d.box {
-        case .inbox: "Nothing here. Emailer Mini says when new mail arrives."
-        case _ where d.box.gated: "Nothing delivered. The next delivery is at \(when(Delivery.next(Date()))), and ⌘R delivers now."
-        default: "Nothing here."
+        return "Nothing here."
+    }
+}
+
+/// An empty inbox or quiet view: the cover, smaller. The inbox gets its word on the swipe,
+/// a gated view the time of its next delivery.
+private struct Rest: View {
+    @ObservedObject var d: Desk
+
+    var body: some View {
+        let gated = d.box.gated
+        let word = gated ? when(Delivery.next(Date())) : "Inbox zero"
+        VStack(spacing: 14) {
+            Text(word).font(Theme.sans(26)).tracking(26 * -0.017).foregroundStyle(Theme.ink)
+                .padding(.leading, 14).padding(.trailing, 24)
+                .background {
+                    ZStack {
+                        Swipe(seed: word).fill(Theme.marker)
+                        Swipe(seed: word, pools: true).fill(Theme.marker.opacity(0.6))
+                    }
+                    .offset(y: 3)
+                }
+                .overlay(alignment: .trailing) { PlaneMark().frame(width: 24, height: 24).offset(x: 12, y: -6) }
+            Text(gated ? "Next delivery, or ⌘R for one now." : "Emailer Mini dots when mail comes.")
+                .font(Theme.sans(13)).foregroundStyle(Theme.soft)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.bottom, 90)
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -144,6 +144,10 @@ final class Desk: ObservableObject {
             lists[.bulk] = [rows[4]]
             lists[.newsletter] = [rows[2]]
             listed = [.inbox, .bulk, .newsletter, .starred, .spamish, .rescued]
+            // =zero empties the inbox, =rest the inbox and bulk.
+            let env = ProcessInfo.processInfo.environment["EMAILER_DEMO"]
+            if env == "rest" { lists[.bulk] = [] }
+            if env == "zero" || env == "rest" { rows = [] }
             loaded = true
         } else if let client = OAuthClient.load(Paths.client) {
             gmail = Gmail.stored(client, .app)
@@ -901,7 +905,7 @@ final class Desk: ObservableObject {
 
     /// For screenshots: EMAILER_DEMO=read opens the first thread, =reply replies to it, =html opens the newsletter, =images with its images,
     /// =forward forwards the first thread, =peek shows its file, =compose opens a new mail,
-    /// =bulk and =empty open the quiet group.
+    /// =bulk and =empty open the quiet group, =zero shows an empty inbox, =rest an empty bulk view.
     func demoStart() {
         switch ProcessInfo.processInfo.environment["EMAILER_DEMO"] {
         case "read": open()
@@ -915,6 +919,7 @@ final class Desk: ObservableObject {
         case "search": find("esade")
         case "bulk": go(.bulk)
         case "empty": go(.spamish)
+        case "rest": go(.bulk)
         case "compose": newMail(); compose?.to = "Lena Hoffmann <lena.hoffmann@esade.edu>"; compose?.subject = "Slides for Thursday"
             compose?.body = "Hi Lena,\n\nThe slides are attached. **Two things** for *Thursday*:\n\n1. The room needs a second screen\n2. Lunch for 42\n  - vegetarian options\n\nPascal"
             compose?.files = [Attachment(name: "outlearn-esade.key", type: "application/octet-stream", data: Data(count: 1_200_000))]
