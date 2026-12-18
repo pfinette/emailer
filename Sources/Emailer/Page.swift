@@ -13,7 +13,7 @@ enum Page {
             let open = l.id == newest || l.id == pick || l.labels.contains("UNREAD")
             return "<details class=\"m\(l.id == pick ? " pick" : "")\"\(open ? " open" : "")><summary><span class=from>\(e(l.mine(me) ? "me" : senderName(l.from)))</span>"
                 + "<span class=snip>\(e(l.snippet))</span><span class=when>\(e(when(l.at)))</span></summary>"
-                + "<div class=meta>\(e(recipients(l, me)))</div>"
+                + "<div class=meta>\(recipients(l, me))</div>"
                 + (l.attachments.isEmpty ? "" : "<div class=meta>Attachments: " + l.attachments.indices.map { i in
                     "<a href=\"emailer-file:\(e(l.id))/\(i)\">\(e(l.attachments[i].name))</a>"
                 }.joined(separator: ", ") + "</div>")
@@ -112,11 +112,13 @@ enum Page {
         return out + e(ns.substring(from: at))
     }
 
-    /// "To you, Marc Schröder   Cc Ana Ruiz"
+    /// "To you p@rdcl.is, Marc Schröder   Cc Ana Ruiz", as HTML. The address after "you" is the one the sender used.
     private static func recipients(_ l: Letter, _ me: Set<String>) -> String {
         func names(_ h: String) -> String {
             addresses(h).map { a in
-                me.contains(a.email.lowercased()) ? "you" : (a.name.isEmpty ? a.email : a.name)
+                me.contains(a.email.lowercased())
+                    ? "you <span class=addr>\(e(a.email.lowercased()))</span>"
+                    : e(a.name.isEmpty ? a.email : a.name)
             }.joined(separator: ", ")
         }
         let to = names(l.to), cc = names(l.cc)
@@ -173,6 +175,7 @@ enum Page {
     details[open]>summary .snip{visibility:hidden}
     .when{flex:none;color:var(--soft);font-size:12px}
     .meta{color:var(--soft);font-size:13px;line-height:20px}
+    .addr{font-size:12px;opacity:.7;margin-left:2px}
     .none{color:var(--soft)}
     .text{white-space:pre-wrap;overflow-wrap:anywhere;max-width:600px;margin-top:14px}
     a{color:inherit}
