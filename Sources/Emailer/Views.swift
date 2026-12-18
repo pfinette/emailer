@@ -193,7 +193,7 @@ private struct Rest: View {
 
     var body: some View {
         let gated = d.box.gated
-        let word = gated ? when(Delivery.next(Date())) : "Inbox zero"
+        let word = gated ? ahead(Delivery.next(Date())) : "Inbox zero"
         VStack(spacing: 14) {
             Text(word).font(Theme.sans(26)).tracking(26 * -0.017).foregroundStyle(Theme.ink)
                 .padding(.leading, 14).padding(.trailing, 24)

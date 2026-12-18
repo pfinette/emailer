@@ -137,7 +137,11 @@ final class EmailerTests: XCTestCase {
         let cal = Calendar.current
         let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 15))!
         func ago(_ days: Int) -> Date { cal.date(byAdding: .day, value: -days, to: now)! }
-        XCTAssertEqual(when(cal.date(bySettingHour: 9, minute: 5, second: 0, of: now)!, now: now), "09:05")
+        let nine = cal.date(bySettingHour: 9, minute: 5, second: 0, of: now)!
+        XCTAssertEqual(when(nine, now: now), nine.formatted(date: .omitted, time: .shortened))
+        XCTAssertEqual(ahead(nine, now: now), clock(nine))
+        XCTAssertEqual(ahead(Delivery.next(now), now: now), clock(Delivery.next(now)))
+        XCTAssertEqual(ahead(Delivery.next(cal.date(bySettingHour: 17, minute: 47, second: 0, of: now)!), now: now), "Tomorrow \(clock(cal.date(bySettingHour: 5, minute: 30, second: 0, of: ago(-1))!))")
         XCTAssertEqual(when(ago(1), now: now), "Yesterday")
         XCTAssertEqual(when(ago(3), now: now), ago(3).formatted(.dateTime.weekday(.wide)))
         XCTAssertEqual(when(ago(20), now: now), ago(20).formatted(.dateTime.month(.abbreviated).day()))

@@ -17,14 +17,11 @@ struct RootView: View {
     }
 }
 
-private let clockFormat: DateFormatter = {
-    let f = DateFormatter()
-    f.dateFormat = "HH:mm"
-    return f
-}()
-
-func clock(_ d: Date?) -> String {
-    d.map(clockFormat.string) ?? "--:--"
+/// A coming time in the Mac's own 12- or 24-hour form: "11:00 AM" today, "5:30 AM tomorrow" past midnight.
+func clock(_ d: Date?, now: Date = Date()) -> String {
+    guard let d else { return "--:--" }
+    let t = d.formatted(date: .omitted, time: .shortened)
+    return Calendar.current.isDate(d, inSameDayAs: now) ? t : "\(t) tomorrow"
 }
 
 /// The menu bar paper plane, Emailer's icon as a template image so macOS tints it like its own icons.

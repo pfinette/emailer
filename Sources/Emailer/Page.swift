@@ -185,15 +185,19 @@ enum Page {
 func when(_ d: Date, now: Date = Date()) -> String {
     let cal = Calendar.current
     let days = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: cal.startOfDay(for: now)).day ?? 0
-    if days <= 0 { return clock.string(from: d) }
+    if days <= 0 { return clock(d) }
     if days == 1 { return "Yesterday" }
     if days < 7 { return d.formatted(.dateTime.weekday(.wide)) }
     if cal.isDate(d, equalTo: now, toGranularity: .year) { return d.formatted(.dateTime.month(.abbreviated).day()) }
     return d.formatted(.dateTime.month(.abbreviated).year())
 }
 
-private let clock: DateFormatter = {
-    let f = DateFormatter()
-    f.dateFormat = "HH:mm"
-    return f
-}()
+/// A coming time: "11:00 AM" today, "Tomorrow 5:30 AM" past midnight.
+func ahead(_ d: Date, now: Date = Date()) -> String {
+    Calendar.current.isDate(d, inSameDayAs: now) ? clock(d) : "Tomorrow \(clock(d))"
+}
+
+/// The time of day in the Mac's own 12- or 24-hour form.
+func clock(_ d: Date) -> String {
+    d.formatted(date: .omitted, time: .shortened)
+}
