@@ -191,6 +191,16 @@ final class Desk: ObservableObject {
         refresh()
     }
 
+    /// Tab and ⇧Tab in the list step through the round. A view known to be empty is skipped, so the round ends at the inbox.
+    func cycle(_ step: Int) {
+        let r = Box.round, n = r.count
+        var i = r.firstIndex(of: box) ?? 0
+        repeat {
+            i = (i + step + n) % n
+        } while r[i] != .inbox && listed.contains(r[i]) && lists[r[i], default: []].isEmpty
+        r[i] == .inbox ? showInbox() : go(r[i])
+    }
+
     // MARK: Search
 
     /// Shows what a Gmail search finds in place of the view. Esc or U goes back to the view.

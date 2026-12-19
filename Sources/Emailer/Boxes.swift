@@ -37,6 +37,9 @@ enum Box: String, CaseIterable, Sendable {
     }
 
     var gated: Bool { [.bulk, .newsletter, .spamish].contains(self) }
+
+    /// The round Tab takes, from the inbox through the views to review and back.
+    static let round: [Box] = [.inbox, .bulk, .newsletter, .spamish, .rescued]
 }
 
 /// Deliveries at 05:30, 11:00 and 16:00. A delivery happens at the first look on or after its time

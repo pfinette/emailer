@@ -40,6 +40,7 @@ Emailer is a keyboard-first Gmail client for macOS. It covers triage, reading, r
 | / | Search Gmail |
 | G then I S B N P R | Go to a view |
 | B | Back to the inbox |
+| ⇥ ⇧⇥ | Round of the inbox, bulk, newsletter, spam-ish and rescued, skipping empty views, from the list |
 | H I ; | Text or HTML, images, expand all |
 | N P | Pick a mail down or up the thread |
 | Space, ⌘S | Quick Look the files, save them |

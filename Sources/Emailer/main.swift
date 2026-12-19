@@ -225,6 +225,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case (_, "f"): d.open(); d.startForward()
         case (_, "g"): gAt = Date()
         case (_, "b"): d.showInbox()
+        case (48, _) where list: d.cycle(e.flags.contains(.shift) ? -1 : 1)
         case (_, "m"): d.act(.inbox)
         case (_, "c"): d.newMail(); composer?.makeKeyAndOrderFront(nil)
         case (49, _) where !list && !d.files.isEmpty: d.peek()
