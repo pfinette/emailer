@@ -215,6 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case (53, _), (_, "u"): d.endSearch()
         case (_, "/"): d.openPalette(find: true)
         case (_, "e"): d.act(.archive)
+        case (_, "w"): d.startWatch()
         case (_, "#"): d.act(.trash)
         case (_, "s"): d.act(.star)
         case (_, "U"): d.act(.unread)

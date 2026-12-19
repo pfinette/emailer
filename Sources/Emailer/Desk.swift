@@ -34,6 +34,8 @@ final class Desk: ObservableObject {
     @Published var palette: String?
     @Published var paletteSel = 0
     @Published private(set) var finding = false
+    /// The thread W hands to Dodo while the palette asks when to check back.
+    @Published private(set) var watching: Conversation?
     /// Sign-in mail opens its newest thread as soon as it arrives.
     private var openFound = false
     @Published private(set) var rows: [Conversation] = [] { didSet { prepare() } }
@@ -245,10 +247,14 @@ final class Desk: ObservableObject {
 
     /// ⌘G opens Gmail in the browser, at the open thread if there is one, signed in as Emailer's account.
     func openGmail() {
+        if let u = URL(string: gmailURL(mode == .read ? current?.id : nil)) { NSWorkspace.shared.open(u) }
+    }
+
+    /// Gmail in the browser as Emailer's account, at a thread or else the inbox.
+    func gmailURL(_ thread: String?) -> String {
         var url = "https://mail.google.com/mail/"
         if !email.isEmpty, let a = email.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) { url += "?authuser=\(a)" }
-        if mode == .read, let t = current { url += "#all/\(t.id)" } else { url += "#inbox" }
-        if let u = URL(string: url) { NSWorkspace.shared.open(u) }
+        return url + (thread.map { "#all/\($0)" } ?? "#inbox")
     }
 
     // MARK: Palette
@@ -263,6 +269,7 @@ final class Desk: ObservableObject {
     func openPalette(find: Bool = false) {
         guard phase == .ready, mode != .reply else { return }
         finding = find
+        watching = nil
         paletteSel = 0
         palette = ""
     }
@@ -274,6 +281,9 @@ final class Desk: ObservableObject {
         let text = (palette ?? "").trimmingCharacters(in: .whitespaces)
         let searchRow = Command(title: "Search Gmail for “\(text)”", key: "↵") { [weak self] in self?.find(text) }
         if finding { return text.isEmpty ? [] : [searchRow] }
+        if let w = watching {
+            return [Command(title: "Watch in Dodo, check back \(text.isEmpty ? "in a week" : text)", key: "↵") { [weak self] in self?.watch(w, text) }]
+        }
         let hits = commands.filter { Self.matches($0.title, text) }
         return text.isEmpty ? hits : hits + [searchRow]
     }
@@ -306,6 +316,7 @@ final class Desk: ObservableObject {
             add(t.starred ? "Unstar" : "Star", "S") { $0.act(.star) }
             add("Mark unread", "⇧U") { $0.act(.unread) }
             if box != .inbox || search != nil { add("Move to the inbox", "M") { $0.act(.inbox) } }
+            if canWatch { add("Watch in Dodo", "W") { $0.startWatch() } }
         }
         if mode == .read, let t = current {
             if t.letters.contains(where: { $0.html != nil }) { add(showsImages(t) ? "Hide images" : "Load images", "I") { $0.toggleImages() } }
@@ -330,6 +341,43 @@ final class Desk: ObservableObject {
         add("Undo", "Z") { $0.undo() }
         add("Keys", "?") { $0.onKeys?() }
         return c
+    }
+
+    // MARK: Watch
+
+    /// Opens the palette as a prompt for the check-back date.
+    func startWatch() {
+        guard phase == .ready, mode != .reply, let c = current else { return }
+        guard canWatch else { return flash("Dodo isn't installed") }
+        watching = c
+        finding = false
+        paletteSel = 0
+        palette = ""
+    }
+
+    /// Adds the todo, then takes the thread out of the view. A date Dodo can't read adds nothing and moves nothing.
+    func watch(_ c: Conversation, _ when: String) {
+        let when = when.isEmpty ? "in 1w" : when
+        let them = c.letters.last { !$0.mine(mine) } ?? c.letters.first
+        let from = addresses(them?.from ?? "").first.map { $0.display } ?? them?.from ?? ""
+        let notes = ["From \(from)", c.subject, gmailURL(c.id)].joined(separator: "\n")
+        Task {
+            do {
+                let out = try await Self.runDodo(["add", "Watch: \(Self.watchTitle(c.subject))", "--raw", "--tag", "work",
+                                                   "--date", when, "--notes", notes, "--json", "--actor", "pascal"])
+                guard let todo = try? JSONDecoder().decode(DodoTodo.self, from: out), let date = todo.date else {
+                    throw DodoFail("Dodo sent no todo back")
+                }
+                try await Self.runDodo(["wait", todo.id, date, "--json", "--actor", "pascal"])
+                if let i = rows.firstIndex(where: { $0.id == c.id }), mode != .reply {
+                    sel = i
+                    act(.archive)
+                }
+                flash("In Dodo until \(Self.day(date)). " + (notice ?? ""))
+            } catch {
+                flash("Not added to Dodo. \(error.localizedDescription)")
+            }
+        }
     }
 
     /// Ten minutes in the background bring the cover back, unless a reply is open.

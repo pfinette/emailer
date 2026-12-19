@@ -23,6 +23,7 @@ private let list: Section = ("List", [
     ("J K ↑ ↓", "Move"),
     ("↵ O", "Open"),
     ("E", "Take out of this view"),
+    ("W", "Watch in Dodo, then take out"),
     ("#", "Trash"),
     ("S", "Star or unstar"),
     ("⇧U", "Mark unread"),

@@ -35,7 +35,9 @@ private struct Palette: View {
     var body: some View {
         let items = d.paletteItems
         VStack(alignment: .leading, spacing: 0) {
-            TextField(d.finding ? "Search Gmail, as in from:lena has:attachment" : "Type a command, or words to search Gmail",
+            TextField(d.finding ? "Search Gmail, as in from:lena has:attachment"
+                      : d.watching != nil ? "Check back when? fri, dec 3, in 2w, or ↵ for a week"
+                      : "Type a command, or words to search Gmail",
                       text: Binding(get: { d.palette ?? "" }, set: { d.palette = $0; d.paletteSel = 0 }))
                 .textFieldStyle(.plain)
                 .font(Theme.sans(17))

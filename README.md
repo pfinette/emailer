@@ -30,6 +30,7 @@ Emailer is a keyboard-first Gmail client for macOS. It covers triage, reading, r
 | J K ↑ ↓ | Move, or next and previous thread |
 | ↵ O | Open |
 | E | Archive, or take out of this view |
+| W | Watch in Dodo: a waiting todo with a check-back date and the Gmail link, then archive |
 | # | Trash |
 | S | Star or unstar |
 | ⇧U | Mark unread |

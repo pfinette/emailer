@@ -283,6 +283,14 @@ final class EmailerTests: XCTestCase {
         XCTAssertTrue(c().contains("<iframe"))
     }
 
+    func testWatchTitleDropsReplyMarks() {
+        XCTAssertEqual(Desk.watchTitle("Please Review: Speaker Agreement from EO"), "Speaker Agreement from EO")
+        XCTAssertEqual(Desk.watchTitle("Re: Fwd: Your order #3"), "Your order #3")
+        XCTAssertEqual(Desk.watchTitle("Reading list"), "Reading list")
+        XCTAssertEqual(Desk.watchTitle("  "), "(no subject)")
+        XCTAssertEqual(Desk.day("2026-12-26"), "Sat, Dec 26")
+    }
+
     func testPaletteMatchesWordStarts() {
         XCTAssertTrue(Desk.matches("Reply all", "r"))
         XCTAssertTrue(Desk.matches("Reply all", "rep al"))
