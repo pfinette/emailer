@@ -157,6 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let draft = NSApp.keyWindow === composer ? d.compose : NSApp.keyWindow === window && d.mode == .reply ? d.reply : nil
         if let r = draft {
             switch (e.code, e.chars.lowercased(), cmd) {
+            case (53, _, _) where r.suggesting != nil: r.hushed = true
             case (53, _, _): d.discard(r)
             case (36, _, true), (76, _, true): d.send(r)
             case (_, "c", true) where e.flags.contains(.shift): r.ask = .cc

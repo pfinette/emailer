@@ -22,6 +22,19 @@ final class EmailerTests: XCTestCase {
         XCTAssertNil(Conversation(id: "t", history: "9", messages: [m("d", 1, ["DRAFT"])]))
     }
 
+    @MainActor
+    func testEscKeepsFilesYouAddedButNotAForwardsOwn() {
+        let reply = Draft()
+        reply.parent = .init(id: "m", thread: "t", messageID: "", references: "")
+        reply.files = [Attachment(name: "a.pdf", type: "application/pdf", data: Data([1]))]
+        XCTAssertFalse(reply.mayDiscard())
+        XCTAssertTrue(reply.mayDiscard())
+        let forward = Draft()
+        forward.parent = reply.parent
+        forward.files = [Attachment(name: "b.pdf", type: "application/pdf", message: "m", id: "x")]
+        XCTAssertTrue(forward.mayDiscard())
+    }
+
     func testLabelsAndSenders() {
         var c = Conversation(id: "t", history: "1", letters: [
             letter("1", "Lena Hoffmann <lena@esade.edu>", at: 1),

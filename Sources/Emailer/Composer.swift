@@ -28,6 +28,10 @@ final class Draft: ObservableObject {
     }
     @Published var selection: TextSelection?
     @Published var error: String?
+    /// The recipient line showing suggestions, so esc closes them before it touches the draft.
+    @Published var suggesting: Composer.Field?
+    /// Set by esc. Suggestions stay closed until the line's text changes.
+    @Published var hushed = false
     var parent: Parent?
     var quote: Quote?
     /// One of my other addresses to send from. Nil sends from the account's own.
@@ -39,11 +43,12 @@ final class Draft: ObservableObject {
     private var armed: Date?
 
     /// True when the draft can go: nothing typed, or a second esc within three seconds.
-    /// A reply fills To, Cc and Subject itself, so only its body counts.
+    /// A reply fills To, Cc and Subject itself, so only its body counts. Files count only if you added them,
+    /// since a forward's files come along from Gmail and hold no data yet.
     func mayDiscard() -> Bool {
         let fresh = parent == nil || quote?.forward == true
         let typed = fresh ? to + cc + bcc + subject + body : bcc + body
-        if typed.allSatisfy(\.isWhitespace), parent != nil || files.isEmpty { return true }
+        if typed.allSatisfy(\.isWhitespace), files.allSatisfy({ $0.data == nil }) { return true }
         if let a = armed, Date().timeIntervalSince(a) < 3 { return true }
         armed = Date()
         error = "Press esc again to discard"
@@ -96,7 +101,7 @@ struct Composer: View {
                     Line(label: "From", editing: false) { Text(f.email).foregroundStyle(Theme.soft) }
                 }
                 let folded = [Field.cc, .bcc].filter { !shows($0) }
-                RecipientField(label: "To", text: $d.to, people: people, focus: $focus, me: .to, reserve: folded.isEmpty ? 0 : 72)
+                RecipientField(label: "To", text: $d.to, people: people, focus: $focus, me: .to, suggesting: $d.suggesting, hushed: $d.hushed, reserve: folded.isEmpty ? 0 : 72)
                     .overlay(alignment: .trailing) {
                         HStack(spacing: 12) {
                             ForEach(folded, id: \.self) { f in
@@ -106,8 +111,8 @@ struct Composer: View {
                         .padding(.trailing, 12)
                     }
                     .zIndex(4)
-                if shows(.cc) { RecipientField(label: "Cc", text: $d.cc, people: people, focus: $focus, me: .cc).zIndex(3) }
-                if shows(.bcc) { RecipientField(label: "Bcc", text: $d.bcc, people: people, focus: $focus, me: .bcc).zIndex(2) }
+                if shows(.cc) { RecipientField(label: "Cc", text: $d.cc, people: people, focus: $focus, me: .cc, suggesting: $d.suggesting, hushed: $d.hushed).zIndex(3) }
+                if shows(.bcc) { RecipientField(label: "Bcc", text: $d.bcc, people: people, focus: $focus, me: .bcc, suggesting: $d.suggesting, hushed: $d.hushed).zIndex(2) }
                 if !isReply {
                     Line(label: "Subject", editing: focus == .subject) {
                         TextField("", text: $d.subject).focused($focus, equals: .subject).accessibilityLabel("Subject")
@@ -319,6 +324,8 @@ private struct RecipientField: View {
     let people: [Person]
     var focus: FocusState<Composer.Field?>.Binding
     let me: Composer.Field
+    @Binding var suggesting: Composer.Field?
+    @Binding var hushed: Bool
     /// Room kept at the end of the line for the Cc and Bcc words.
     var reserve: CGFloat = 0
     @State private var pick = 0
@@ -331,7 +338,7 @@ private struct RecipientField: View {
 
     var body: some View {
         let editing = focus.wrappedValue == me
-        let hits = editing ? suggest(people, fragment) : []
+        let hits = editing && !hushed ? suggest(people, fragment) : []
         Line(label: label, editing: editing) {
             TextField("", text: $text)
                 .accessibilityLabel(label)
@@ -348,7 +355,10 @@ private struct RecipientField: View {
                 .onKeyPress(.upArrow) { step(-1, hits) }
                 .onKeyPress(.return) { take(hits) }
                 .onKeyPress(.tab) { take(hits) }
-                .onChange(of: text) { pick = 0 }
+                .onChange(of: text) { pick = 0; hushed = false }
+                .onChange(of: hits.isEmpty, initial: true) { _, none in
+                    if !none { suggesting = me } else if suggesting == me { suggesting = nil }
+                }
                 .padding(.trailing, reserve)
         }
         .overlay(alignment: .topLeading) {

@@ -205,15 +205,16 @@ public actor Gmail {
         return try await once(req)
     }
 
-    /// An API 401 means a stale access token, not a lost sign-in, so the next call fetches a fresh one.
-    private func once(_ req: URLRequest) async throws -> Data {
-        var req = req
-        req.setValue("Bearer \(try await token())", forHTTPHeaderField: "Authorization")
+    /// An API 401 means a stale access token, not a lost sign-in, so it fetches a fresh one and tries once more.
+    private func once(_ req: URLRequest, fresh: Bool = false) async throws -> Data {
+        var signed = req
+        signed.setValue("Bearer \(try await token())", forHTTPHeaderField: "Authorization")
         do {
-            return try await Self.send(req)
+            return try await Self.send(signed)
         } catch Status.code(401, let body) {
             access = nil
-            throw Status.code(401, body)
+            if fresh { throw Status.code(401, body) }
+            return try await once(req, fresh: true)
         }
     }
 

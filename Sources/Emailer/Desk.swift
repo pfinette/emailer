@@ -74,7 +74,9 @@ final class Desk: ObservableObject {
     /// What the open page marks, for this thread only.
     var pickedHere: String? { picked?.thread == current?.id ? picked?.letter : nil }
     private var gmail: Gmail?
-    private var undos: [(act: Act, label: String, items: [(c: Conversation, at: Int)])] = []
+    /// Z's history, one per view, so switching views keeps it. Searches share one, which a new search empties.
+    private var undos: [String: [(act: Act, label: String, items: [(c: Conversation, at: Int)])]] = [:]
+    private var here: String { search == nil ? box.rawValue : "search" }
     /// The other views' rows, kept while you're elsewhere, and every thread read so far, so an unchanged one is never read twice.
     private var lists: [Box: [Conversation]] = [:]
     /// Each view's threads as Gmail last listed them, mail held for the next delivery included, so pruning keeps it.
@@ -180,7 +182,7 @@ final class Desk: ObservableObject {
 
     /// g i, g s, g b, g n, g p and g r, or the headline's menu. Z's history stays with the view it was made in.
     func go(_ b: Box) {
-        guard mode != .reply, b != box || search != nil else { return }
+        guard !holdForReply(), b != box || search != nil else { return }
         if search == nil { lists[box] = rows }
         search = nil
         box = b
@@ -188,8 +190,6 @@ final class Desk: ObservableObject {
         sel = 0
         mode = .list
         loaded = listed.contains(b)
-        // shortcut: undo forgets on a switch, since its rows belong to the view left; keep one stack per view if that bites.
-        undos = []
         refresh()
     }
 
@@ -208,14 +208,14 @@ final class Desk: ObservableObject {
     /// Shows what a Gmail search finds in place of the view. Esc or U goes back to the view.
     func find(_ q: String, title: String? = nil, open: Bool = false) {
         let q = q.trimmingCharacters(in: .whitespaces)
-        guard mode != .reply, !q.isEmpty else { return }
+        guard !q.isEmpty, !holdForReply() else { return }
         if search == nil { lists[box] = rows }
         search = q
         searchTitle = title ?? q
         rows = []
         sel = 0
         mode = .list
-        undos = []
+        undos["search"] = nil
         openFound = open
         if demo {
             let words = q.lowercased().split(separator: " ")
@@ -234,7 +234,6 @@ final class Desk: ObservableObject {
         rows = lists[box] ?? []
         sel = 0
         loaded = listed.contains(box)
-        undos = []
         refresh()
     }
 
@@ -246,8 +245,9 @@ final class Desk: ObservableObject {
     }
 
     /// ⌘G opens Gmail in the browser, at the open thread if there is one, signed in as Emailer's account.
+    /// Under the cover it opens the inbox, since the thread behind it isn't showing.
     func openGmail() {
-        if let u = URL(string: gmailURL(mode == .read ? current?.id : nil)) { NSWorkspace.shared.open(u) }
+        if let u = URL(string: gmailURL(mode == .read && !showsCover ? current?.id : nil)) { NSWorkspace.shared.open(u) }
     }
 
     /// Gmail in the browser as Emailer's account, at a thread or else the inbox.
@@ -268,7 +268,8 @@ final class Desk: ObservableObject {
 
     func openPalette(find: Bool = false) {
         guard phase == .ready, mode != .reply else { return }
-        finding = find
+        // The cover shows no mail, so its palette only searches.
+        finding = find || showsCover
         watching = nil
         paletteSel = 0
         palette = ""
@@ -369,11 +370,13 @@ final class Desk: ObservableObject {
                     throw DodoFail("Dodo sent no todo back")
                 }
                 try await Self.runDodo(["wait", todo.id, date, "--json", "--actor", "pascal"])
+                // By row, so a thread you moved on to stays open.
+                var done = ""
                 if let i = rows.firstIndex(where: { $0.id == c.id }), mode != .reply {
-                    sel = i
-                    act(.archive)
+                    act(.archive, at: i)
+                    done = notice ?? ""
                 }
-                flash("In Dodo until \(Self.day(date)). " + (notice ?? ""))
+                flash("In Dodo until \(Self.day(date)). " + done)
             } catch {
                 flash("Not added to Dodo. \(error.localizedDescription)")
             }
@@ -394,7 +397,7 @@ final class Desk: ObservableObject {
     /// The inbox list, from wherever you were, except mid-reply.
     func showInbox() {
         uncover()
-        guard mode != .reply else { return }
+        guard !holdForReply() else { return }
         if box != .inbox || search != nil { return go(.inbox) }
         mode = .list
         refresh()
@@ -402,10 +405,17 @@ final class Desk: ObservableObject {
 
     /// ⌘R delivers bulk, newsletter and spam-ish now, as a scheduled delivery would.
     func deliverNow() {
-        guard mode != .reply else { return }
+        guard !holdForReply() else { return }
         setDelivered(Date())
         flash("Delivered")
         refresh()
+    }
+
+    /// Mid-reply the view stays where it is. True, with a word why, when a reply holds it.
+    private func holdForReply() -> Bool {
+        guard mode == .reply else { return false }
+        flash("Finish or discard the reply first")
+        return true
     }
 
     private func setDelivered(_ d: Date) {
@@ -584,17 +594,22 @@ final class Desk: ObservableObject {
 
     /// E, #, S, ⇧U and M. E takes the thread out of the view you're in: archive in the inbox, unstar in
     /// Starred, the label elsewhere. M moves it to the inbox. E and M open the next thread and mark it
-    /// read. # goes back to the list.
-    func act(_ a: Act) {
-        guard let c = current, mode != .reply, a != .inbox || box != .inbox || search != nil else { return }
-        let i = sel, label = boxLabel
-        undos.append((a, label, [(c, i)]))
+    /// read. # goes back to the list. `at` acts on another row and leaves the selection where it is.
+    func act(_ a: Act, at index: Int? = nil) {
+        let i = index ?? sel
+        guard rows.indices.contains(i), mode != .reply, a != .inbox || box != .inbox || search != nil else { return }
+        let c = rows[i], label = boxLabel
+        undos[here, default: []].append((a, label, [(c, i)]))
         switch a {
         case .archive, .trash,
              .inbox where box != .starred && search == nil:
             rows.remove(at: i)
-            sel = min(i, max(rows.count - 1, 0))
-            if rows.isEmpty || a == .trash { mode = .list } else if mode == .read { markRead() }
+            if i != sel {
+                if i < sel { sel -= 1 }
+            } else {
+                sel = min(i, max(rows.count - 1, 0))
+                if rows.isEmpty || a == .trash { mode = .list } else if mode == .read { markRead() }
+            }
             flash(a == .archive ? (archives ? "Archived" : box == .starred ? "Unstarred" : "Removed from \(box.title)") + ". Z undoes it."
                   : a == .trash ? "Trashed. Z undoes it." : "Moved to the inbox. Z undoes it.")
         case .inbox:
@@ -631,7 +646,7 @@ final class Desk: ObservableObject {
     func trashAll() {
         guard !archives, mode == .list, !rows.isEmpty else { return }
         let items = rows.enumerated().map { ($0.element, $0.offset) }
-        undos.append((.trash, boxLabel, items))
+        undos[here, default: []].append((.trash, boxLabel, items))
         rows = []
         sel = 0
         flash("Trashed all \(items.count). Z undoes it.")
@@ -646,7 +661,7 @@ final class Desk: ObservableObject {
     /// Z puts back the last action in this view, as far back as this session goes.
     func undo() {
         guard mode != .reply else { return }
-        guard let u = undos.popLast() else { return flash("Nothing to undo") }
+        guard let u = undos[here]?.popLast() else { return flash("Nothing to undo") }
         let (a, label, items) = u
         for (c, i) in items { put(c, at: i) }
         if let first = items.first { sel = rows.firstIndex { $0.id == first.c.id } ?? sel }

@@ -70,7 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     /// The plane dots while new mail waits and dims while Gmail can't be reached.
-    /// While it dots, a click opens Emailer instead of the menu.
+    /// While it dots, a click opens Emailer and a right-click or ⌃-click shows the menu.
     private func syncStatus() {
         status.button?.image = carrier.waiting ? MenuPlane.waiting : MenuPlane.plain
         status.menu = carrier.waiting ? nil : menu
@@ -101,7 +101,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         status.autosaveName = "emailermini"
         status.button?.setAccessibilityLabel("Emailer Mini")
         status.button?.target = self
-        status.button?.action = #selector(openEmailer)
+        status.button?.action = #selector(clicked)
+        status.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         menu = NSMenu()
         menu.delegate = self
         menu.addItem(withTitle: "Open Emailer", action: #selector(openEmailer), keyEquivalent: "").target = self
@@ -140,6 +141,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc private func setEvery(_ item: NSMenuItem) { carrier.setEvery(item.tag) }
     @objc private func fetchNow() { carrier.fetchNow() }
     @objc private func openEmailer() { carrier.handOff() }
+
+    /// Reached only while the plane dots, since the menu takes clicks otherwise.
+    @objc private func clicked() {
+        let e = NSApp.currentEvent
+        guard e?.type == .rightMouseUp || e?.modifierFlags.contains(.control) == true else { return openEmailer() }
+        status.menu = menu
+        status.button?.performClick(nil)
+        syncStatus()
+    }
 }
 
 /// Shows the window while a sign-in needs it, and hides it otherwise.
