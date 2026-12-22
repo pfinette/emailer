@@ -6,19 +6,23 @@ import SwiftUI
 @MainActor
 final class Draft: ObservableObject {
     /// The message a reply answers, for Gmail's thread and the threading headers.
-    struct Parent: Equatable {
+    struct Parent: Equatable, Codable {
         let id: String
         let thread: String
         let messageID: String
         let references: String
     }
 
+    /// Names the draft's folder on disk. A copy of the draft keeps it.
+    let id: String
     @Published var to = ""
     @Published var cc = ""
     @Published var bcc = ""
     /// ⌘⇧C or ⌘⇧B asks the composer to open that line.
     @Published var ask: Composer.Field?
-    @Published var files: [Attachment] = []
+    @Published var files: [Attachment] = [] { didSet { filesChanged = true } }
+    /// True until the files are on disk as they are now.
+    var filesChanged = true
     @Published var subject = ""
     @Published var body = "" {
         didSet {
@@ -42,13 +46,19 @@ final class Draft: ObservableObject {
     var footer: [String] = []
     private var armed: Date?
 
-    /// True when the draft can go: nothing typed, or a second esc within three seconds.
-    /// A reply fills To, Cc and Subject itself, so only its body counts. Files count only if you added them,
-    /// since a forward's files come along from Gmail and hold no data yet.
-    func mayDiscard() -> Bool {
+    init(id: String = UUID().uuidString) { self.id = id }
+
+    /// Nothing typed yet. A reply fills To, Cc and Subject itself, so only its body counts. Files count only
+    /// if you added them, since a forward's files come along from Gmail and hold no data yet.
+    var blank: Bool {
         let fresh = parent == nil || quote?.forward == true
-        let typed = fresh ? to + cc + bcc + subject + body : bcc + body
-        if typed.allSatisfy(\.isWhitespace), files.allSatisfy({ $0.data == nil }) { return true }
+        let typed = fresh ? to + cc + bcc + (quote == nil ? subject : "") + body : bcc + body
+        return typed.allSatisfy(\.isWhitespace) && files.allSatisfy { $0.data == nil }
+    }
+
+    /// True when the draft can go: nothing typed, or a second esc within three seconds.
+    func mayDiscard() -> Bool {
+        if blank { return true }
         if let a = armed, Date().timeIntervalSince(a) < 3 { return true }
         armed = Date()
         error = "Press esc again to discard"
@@ -56,7 +66,7 @@ final class Draft: ObservableObject {
     }
 
     func copy() -> Draft {
-        let d = Draft()
+        let d = Draft(id: id)
         d.take(self)
         return d
     }

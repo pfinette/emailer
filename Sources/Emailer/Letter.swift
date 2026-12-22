@@ -15,6 +15,9 @@ struct Letter: Sendable, Equatable {
     var references = ""
     /// Sent to a list, as newsletters and notices are. Their HTML is the mail; their text part is an afterthought.
     var bulk = false
+    /// The mail's List-Unsubscribe and List-Unsubscribe-Post headers, for X.
+    var unsubscribe = ""
+    var unsubscribePost = ""
     var at = Date(timeIntervalSince1970: 0)
     var text: String?
     var html: String?
@@ -32,13 +35,16 @@ extension Letter {
 }
 
 /// A file on a message, or one attached from disk. Gmail sends small files inline and larger ones by id.
-struct Attachment: Sendable, Equatable {
+struct Attachment: Sendable, Equatable, Codable {
     var name: String
     var type: String
     /// The message it came on, for Gmail's attachment call. Empty for a file from disk.
     var message = ""
     var id: String?
     var data: Data?
+
+    /// Drafts keep the bytes in a file of their own.
+    private enum CodingKeys: CodingKey { case name, type, message, id }
 }
 
 /// A Gmail thread: its messages oldest first, without drafts and trashed messages.
@@ -122,7 +128,9 @@ extension Letter {
         subject = header(h, "Subject")
         messageID = header(h, "Message-ID")
         references = header(h, "References")
-        bulk = !header(h, "List-Unsubscribe").isEmpty
+        unsubscribe = header(h, "List-Unsubscribe")
+        unsubscribePost = header(h, "List-Unsubscribe-Post")
+        bulk = !unsubscribe.isEmpty
         labels = Set(m.labelIds ?? [])
         // Gmail sends the snippet HTML-escaped.
         snippet = [("&#39;", "'"), ("&quot;", "\""), ("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&")]
@@ -169,7 +177,7 @@ extension Data {
     }
 }
 
-struct Address: Equatable, Sendable {
+struct Address: Equatable, Sendable, Codable {
     let name: String
     /// Empty when the piece held no usable address.
     let email: String

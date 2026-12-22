@@ -6,7 +6,7 @@ import Foundation
 // format, so Gmail folds it away.
 
 /// The mail a reply quotes or a forward carries.
-struct Quote: Equatable {
+struct Quote: Equatable, Codable {
     /// "On Mon, Dec 14, 2026 at 9:41 AM Lena <lena@esade.edu> wrote:", or a forward's header lines.
     let attribution: String
     let text: String

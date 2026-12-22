@@ -50,6 +50,17 @@ extension Gmail {
         return (l.threads ?? []).map { ($0.id, $0.historyId) }
     }
 
+    /// One thread by id, as `list` gives it. Empty when the account doesn't have it.
+    func one(_ id: String) async throws -> [(id: String, history: String)] {
+        struct Ref: Decodable { let id: String; let historyId: String }
+        do {
+            let t: Ref = try await get("/threads/\(id)", [.init(name: "format", value: "minimal")])
+            return [(t.id, t.historyId)]
+        } catch Status.code(let c, _) where c == 404 || c == 400 {
+            return []
+        }
+    }
+
     /// Label ids by lowercased name.
     func labels() async throws -> [String: String] {
         struct Label: Decodable { let id: String; let name: String }

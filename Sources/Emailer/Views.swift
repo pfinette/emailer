@@ -408,6 +408,8 @@ private struct MailWeb: NSViewRepresentable {
 @MainActor
 enum Mailroom {
     static var expanded = 0
+    /// A click on an address in the page.
+    static var onMail: ((Mailto) -> Void)?
     /// A click on a file name in the page.
     static var onFile: ((String, Int) -> Void)?
     private static var shown = ""
@@ -465,8 +467,9 @@ enum Mailroom {
     private final class Delegate: NSObject, WKNavigationDelegate {
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
             // Web and mail links only, so a mail can't open a file or start an app.
-            if action.navigationType == .linkActivated, let url = action.request.url, ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") {
-                NSWorkspace.shared.open(url)
+            if action.navigationType == .linkActivated, let url = action.request.url {
+                if let m = Mailto(url) { await MainActor.run { Mailroom.onMail?(m) } }
+                if ["http", "https"].contains(url.scheme?.lowercased() ?? "") { NSWorkspace.shared.open(url) }
             }
             // A clicked file name in the page, as emailer-file:<message>/<index>. A frame in a mail can't open one.
             if action.navigationType == .linkActivated, let url = action.request.url, url.scheme == "emailer-file" {
@@ -513,20 +516,22 @@ private struct Footer: View {
                 Hint(key: "#", label: "Trash") { d.act(.trash) }
                 Hint(key: "S", label: c.starred ? "Unstar" : "Star") { d.act(.star) }
                 if d.mode == .read {
+                    let bulk = c.letters.contains(where: \.bulk)
                     ViewThatFits {
                         HStack(spacing: 16) {
                             if !d.archives || d.search != nil { Hint(key: "M", label: "Inbox") { d.act(.inbox) }.help("Move to the inbox") }
                             if c.letters.count > 1 { Hint(key: "N P", label: "Pick mail") { d.pick(1) }.help("N and P pick a mail in the thread to reply to or forward") }
                             Hint(key: "⇧U", label: "Unread") { d.act(.unread) }
-                            if c.letters.contains(where: { $0.html != nil }) {
-                                Hint(key: "I", label: d.showsImages(c) ? "No images" : "Images") { d.toggleImages() }
-                            }
+                            images(c)
                             if c.letters.contains(where: { $0.html != nil && $0.text != nil }) {
                                 Hint(key: "H", label: d.flipped == c.id ? "As chosen" : "Text/HTML") { d.toggleView() }
                                     .help("Show the other version of this mail")
                             }
+                            if bulk { unsubscribe }
                             if !d.files.isEmpty { Hint(key: "Space", label: "Files") { d.peek() }.help("⌘S in Quick Look saves the file showing") }
                         }
+                        // A list's mail keeps the two keys it needs most when the rest don't fit.
+                        if bulk { HStack(spacing: 16) { images(c); unsubscribe } }
                         Color.clear.frame(width: 0, height: 0)
                     }
                 }
@@ -551,6 +556,16 @@ private struct Footer: View {
         }
         .padding(.horizontal, Theme.margin)
         .frame(height: 68)
+    }
+
+    @ViewBuilder private func images(_ c: Conversation) -> some View {
+        if c.letters.contains(where: { $0.html != nil }) {
+            Hint(key: "I", label: d.showsImages(c) ? "No images" : "Images") { d.toggleImages() }
+        }
+    }
+
+    private var unsubscribe: some View {
+        Hint(key: "X", label: "Unsubscribe") { d.unsubscribe() }.help("Press twice to leave this mailing list")
     }
 }
 

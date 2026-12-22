@@ -6,13 +6,11 @@ import GmailKit
 // unread inbox mail, and the dot shows until Emailer opens it. A 30-second timer and
 // the wake notification check whether a round is due.
 
-/// What survives a restart, in ~/.config/emailer-mini/state.json. Older files with a `rows` key still load.
+/// What survives a restart, in ~/.config/emailer-mini/state.json. Older files with more keys still load.
 struct Saved: Codable {
     /// The last round, in epoch seconds. The next one asks for mail after it.
     var last: Int64
     var every: Int
-    var early_day: String
-    var early: Int
     /// Ids the last round's search listed. Rounds overlap, and these keep the overlap from counting mail twice.
     var seen: [String]?
     /// Unread inbox mail delivered and not yet handed to Emailer. The dot shows while it holds any.
@@ -47,11 +45,10 @@ final class Carrier: ObservableObject {
 
     var waiting: Bool { !(saved.waiting ?? []).isEmpty }
     var next: Date { Schedule.nextSlot(after: Date(timeIntervalSince1970: TimeInterval(saved.last)), every: saved.every) }
-    var earlyToday: Int { saved.early_day == Self.today() ? saved.early : 0 }
 
     init() {
         let file = demo ? nil : (try? Data(contentsOf: Paths.state)).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) }
-        saved = file ?? Saved(last: Int64(Date().timeIntervalSince1970) - 3600, every: 60, early_day: "", early: 0)
+        saved = file ?? Saved(last: Int64(Date().timeIntervalSince1970) - 3600, every: 60)
         connect()
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in
             MainActor.assumeIsolated { [weak self] in self?.tick() }
@@ -100,13 +97,6 @@ final class Carrier: ObservableObject {
         } else {
             recheck()
         }
-    }
-
-    func fetchNow() {
-        guard phase == .ready, !fetching else { return }
-        saved.early = earlyToday + 1
-        saved.early_day = Self.today()
-        deliver()
     }
 
     func setEvery(_ n: Int) {
@@ -186,14 +176,6 @@ final class Carrier: ObservableObject {
         Paths.ensure()
         try? data.write(to: Paths.state, options: .atomic)
     }
-
-    private static let dayFormat: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        return f
-    }()
-
-    private static func today() -> String { dayFormat.string(from: Date()) }
 
     private static func describe(_ e: Error) -> String {
         switch e {

@@ -85,7 +85,8 @@ public actor Gmail {
     public static let modify = "https://www.googleapis.com/auth/gmail.modify"
     /// Read only. Emailer Mini's scope, since it only lists mail.
     public static let readonly = "https://www.googleapis.com/auth/gmail.readonly"
-    private static let session: URLSession = {
+    /// Tests swap in a session that never leaves the Mac.
+    nonisolated(unsafe) static var session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 30
         return URLSession(configuration: c)

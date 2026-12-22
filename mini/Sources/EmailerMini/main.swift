@@ -84,7 +84,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         app.addItem(withTitle: "Hide Emailer Mini", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         app.addItem(withTitle: "Quit Emailer Mini", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let file = NSMenu(title: "File")
-        file.addItem(withTitle: "Fetch Now", action: #selector(fetchNow), keyEquivalent: "r").target = self
         file.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         for menu in [app, file] {
             let item = NSMenuItem()
@@ -106,7 +105,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         menu = NSMenu()
         menu.delegate = self
         menu.addItem(withTitle: "Open Emailer", action: #selector(openEmailer), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Fetch Now", action: #selector(fetchNow), keyEquivalent: "").target = self
         menu.addItem(.separator())
         headline = menu.addItem(withTitle: "", action: nil, keyEquivalent: "")
         let every = NSMenu()
@@ -124,7 +122,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         headline.title = switch true {
         case carrier.phase != .ready: "Not signed in"
         case carrier.error != nil: firstLine(carrier.error!)
-        case carrier.earlyToday > 0: "Next delivery \(clock(carrier.next)), \(carrier.earlyToday) fetched early today"
         default: "Next delivery \(clock(carrier.next))"
         }
     }
@@ -132,14 +129,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
         case #selector(setEvery(_:)): item.state = item.tag == carrier.saved.every ? .on : .off
-        case #selector(fetchNow): return carrier.phase == .ready
         default: break
         }
         return true
     }
 
     @objc private func setEvery(_ item: NSMenuItem) { carrier.setEvery(item.tag) }
-    @objc private func fetchNow() { carrier.fetchNow() }
     @objc private func openEmailer() { carrier.handOff() }
 
     /// Reached only while the plane dots, since the menu takes clicks otherwise.

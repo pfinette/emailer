@@ -54,11 +54,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let k = Press(code: e.keyCode, chars: e.charactersIgnoringModifiers ?? "", flags: e.modifierFlags, repeats: e.isARepeat)
             return MainActor.assumeIsolated { self?.key(k) == true } ? nil : e
         }
+        Mailroom.onMail = { [weak desk] m in desk?.write(to: m) }
         Mailroom.onFile = { [weak desk] m, i in desk?.peek(message: m, index: i) }
         watch = desk.$compose.receive(on: RunLoop.main).sink { [weak self] d in self?.showNewMail(d) }
         desk.onKeys = { [weak self] in self?.showKeys() }
         desk.demoStart()
+        takeMailLinks()
         if ProcessInfo.processInfo.environment["EMAILER_DEMO"] == "keys" { showKeys() }
+    }
+
+    /// Becomes the default app for mailto: links, once, so an address clicked anywhere starts a mail here.
+    /// macOS makes the change without a prompt. A later choice in Mail's settings sticks.
+    private func takeMailLinks() {
+        let asked = "mailtoAsked"
+        guard !desk.demo, desk.phase == .ready, Bundle.main.bundleIdentifier == "local.emailer", !UserDefaults.standard.bool(forKey: asked) else { return }
+        UserDefaults.standard.set(true, forKey: asked)
+        Task { try? await NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpenURLsWithScheme: "mailto") }
+    }
+
+    /// Open drafts go to disk, and a quit waits for mail on its way to Gmail. A refused mail calls the quit off and shows.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        desk.keepDrafts()
+        guard desk.busy else { return .terminateNow }
+        Task {
+            let quit = await desk.settle()
+            if !quit { showInbox() }
+            sender.reply(toApplicationShouldTerminate: quit)
+        }
+        return .terminateLater
     }
 
     /// Opens a window for each new mail and closes it once the mail is sent or dropped.
@@ -101,11 +124,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return false
     }
 
-    /// emailer://inbox, from a click on Emailer Mini's dot: the inbox, read fresh. A reply in progress stays as it is.
+    /// emailer://inbox, from a click on Emailer Mini's dot: the inbox, read fresh. emailer://thread/<id>, from a todo
+    /// in Dodo: that thread. mailto: a new mail. A reply in progress stays as it is.
     /// On a cold start the link can arrive before the window exists, so showInbox() tolerates a missing window.
     func application(_ application: NSApplication, open urls: [URL]) {
-        if urls.contains(where: { $0.host == "inbox" }) { desk.showInbox() }
-        showInbox()
+        for u in urls {
+            if let m = Mailto(u) {
+                desk.write(to: m)
+                composer?.makeKeyAndOrderFront(nil)
+                continue
+            }
+            if u.host == "inbox" { desk.showInbox() }
+            if u.host == "thread" { desk.openThread(u.lastPathComponent) }
+            showInbox()
+        }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
@@ -199,6 +231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if cmd, e.chars == "r", e.flags.isDisjoint(with: [.shift, .option, .control]) { d.deliverNow(); return true }
         if cmd, e.code == 51 { d.trashAll(); return true }
         guard e.flags.isDisjoint(with: [.command, .control, .option]) else { return false }
+        if e.code != 48 { d.cancelTab() }
         if let t = gAt {
             gAt = nil
             if Date().timeIntervalSince(t) < 1.5, let b = Box.allCases.first(where: { $0.key == e.chars }) { d.go(b); return true }
@@ -217,6 +250,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case (_, "/"): d.openPalette(find: true)
         case (_, "e"): d.act(.archive)
         case (_, "w"): d.startWatch()
+        case (_, "x"): d.unsubscribe()
         case (_, "#"): d.act(.trash)
         case (_, "s"): d.act(.star)
         case (_, "U"): d.act(.unread)

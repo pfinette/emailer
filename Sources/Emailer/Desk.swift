@@ -1,8 +1,12 @@
 import AppKit
+import Combine
 import Foundation
 import GmailKit
 import Quartz
 import UniformTypeIdentifiers
+
+/// Combine has a Fail of its own.
+private typealias Fail = GmailKit.Fail
 
 // The desk: the Gmail connection, the inbox in memory, the thread open on
 // screen, the reply being written, and what Z can undo. Every action changes the
@@ -41,9 +45,21 @@ final class Desk: ObservableObject {
     @Published private(set) var rows: [Conversation] = [] { didSet { prepare() } }
     @Published private(set) var sel = 0 { didSet { prepare() } }
     @Published private(set) var mode = Mode.list
-    @Published private(set) var reply: Draft?
+    @Published private(set) var reply: Draft? { didSet { autosave(reply, was: oldValue) } }
     /// New mail, written in its own window.
-    @Published private(set) var compose: Draft?
+    @Published private(set) var compose: Draft? { didSet { autosave(compose, was: oldValue) } }
+    /// Open drafts, written to disk a second after you stop typing.
+    private var saves: [String: AnyCancellable] = [:]
+    private let store: DraftStore
+    /// True for a client a test handed in, so a test can never sign the real account out.
+    private let injected: Bool
+    /// Drafts that wait for the open one to be sent or dropped: refused by Gmail, or found on disk at launch.
+    private var held: [Draft] = []
+    /// The reply to put back once its thread has been read.
+    private var resume: Draft?
+    /// Mails on their way to Gmail, and how many Gmail refused.
+    private var sending = 0
+    private var refused = 0
     /// A short message at the top right, gone after a few seconds.
     @Published private(set) var notice: String?
     @Published private(set) var error: String?
@@ -83,6 +99,8 @@ final class Desk: ObservableObject {
     private var listIDs: [Box: [String]] = [:]
     private var seen: [String: Conversation] = [:]
     private var listed: Set<Box> = []
+    /// The views read since Emailer came forward and since the last delivery. Tab trusts only these to be empty.
+    private var checked: Set<Box> = []
     private var labelIDs: [String: String] = [:]
     /// The label the view stands for. A view that hasn't loaded yet has no rows to act on.
     private var boxLabel: String { search != nil ? "INBOX" : box.system ?? labelIDs[box.rawValue] ?? "" }
@@ -94,7 +112,11 @@ final class Desk: ObservableObject {
     private var writes = 0
     private var refreshing = false
     private var again = false
-    private var warmed = false
+    private var sweeping = false
+    /// The way Tab was going when it met a view that hadn't been read yet. It goes on once that view is.
+    private var tabbing: Int?
+    /// The list X asks you to confirm leaving, and until when.
+    private var leaving: (letter: String, until: Date)?
     private var timer: Timer?
 
     var current: Conversation? { rows.indices.contains(sel) ? rows[sel] : nil }
@@ -106,14 +128,18 @@ final class Desk: ObservableObject {
     }
     var people: [Person] { book.people }
 
-    init() {
+    init(gmail test: Gmail? = nil, drafts: URL = Paths.dir.appending(path: "drafts")) {
+        store = DraftStore(dir: drafts)
+        injected = test != nil
+        gmail = test
         delivered = UserDefaults.standard.object(forKey: "delivered") as? Date ?? Date()
         covered = !demo || ProcessInfo.processInfo.environment["EMAILER_DEMO"] == "cover"
         // Files opened in Quick Look live only until the next launch.
         try? FileManager.default.removeItem(at: Self.cache)
-        book = Book(demo: demo)
+        book = Book(demo: demo || injected)
         connect()
         book.load(ask: false)
+        restoreDrafts()
         // The view is read every minute only while Emailer is in front. In the background the timer stops,
         // so Emailer neither wakes nor asks Gmail anything.
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
@@ -138,7 +164,10 @@ final class Desk: ObservableObject {
     }
 
     private func connect() {
-        if demo {
+        if injected {
+            phase = .ready
+            refresh()
+        } else if demo {
             email = "me@example.org"
             mine = [email]
             phase = .ready
@@ -147,7 +176,8 @@ final class Desk: ObservableObject {
             rows = Self.demoRows(Date())
             lists[.bulk] = [rows[4]]
             lists[.newsletter] = [rows[2]]
-            listed = [.inbox, .bulk, .newsletter, .starred, .spamish, .rescued]
+            listed = Set(Box.allCases)
+            checked = listed
             // =zero empties the inbox, =rest the inbox and bulk.
             let env = ProcessInfo.processInfo.environment["EMAILER_DEMO"]
             if env == "rest" { lists[.bulk] = [] }
@@ -171,6 +201,7 @@ final class Desk: ObservableObject {
                 phase = .ready
                 error = nil
                 refresh()
+                restoreDrafts()
             } catch {
                 phase = .needSignIn
                 self.error = Self.describe(error)
@@ -185,6 +216,8 @@ final class Desk: ObservableObject {
         guard !holdForReply(), b != box || search != nil else { return }
         if search == nil { lists[box] = rows }
         search = nil
+        shelveResume()
+        tabbing = nil
         box = b
         rows = lists[b] ?? []
         sel = 0
@@ -193,14 +226,30 @@ final class Desk: ObservableObject {
         refresh()
     }
 
-    /// Tab and ⇧Tab in the list step through the round. A view known to be empty is skipped, so the round ends at the inbox.
-    func cycle(_ step: Int) {
+    /// Tab and ⇧Tab in the list step through the round and skip empty views, so the round ends at the inbox.
+    /// At a view that hasn't been read since Emailer came forward, Tab waits for the read. With `sure` it
+    /// goes in without one, for when Gmail doesn't answer.
+    func cycle(_ step: Int, sure: Bool = false) {
+        tabbing = nil
         let r = Box.round, n = r.count
         var i = r.firstIndex(of: box) ?? 0
         repeat {
             i = (i + step + n) % n
-        } while r[i] != .inbox && listed.contains(r[i]) && lists[r[i], default: []].isEmpty
+            if r[i] != .inbox, !checked.contains(r[i]) {
+                if sure { break }
+                tabbing = step
+                return sweep()
+            }
+        } while r[i] != .inbox && lists[r[i], default: []].isEmpty
         r[i] == .inbox ? showInbox() : go(r[i])
+    }
+
+    /// Any other key calls off a Tab that is still waiting.
+    func cancelTab() { tabbing = nil }
+
+    private func tabOn(sure: Bool = false) {
+        guard let step = tabbing else { return }
+        if mode == .list, palette == nil, search == nil { cycle(step, sure: sure) } else { tabbing = nil }
     }
 
     // MARK: Search
@@ -217,6 +266,7 @@ final class Desk: ObservableObject {
         mode = .list
         undos["search"] = nil
         openFound = open
+        shelveResume()
         if demo {
             let words = q.lowercased().split(separator: " ")
             show(Self.demoRows(Date()).filter { c in words.allSatisfy { w in "\(c.subject) \(c.letters.map(\.from))".lowercased().contains(w) } })
@@ -231,6 +281,7 @@ final class Desk: ObservableObject {
     func endSearch() {
         guard search != nil, mode == .list else { return }
         search = nil
+        shelveResume()
         rows = lists[box] ?? []
         sel = 0
         loaded = listed.contains(box)
@@ -242,6 +293,16 @@ final class Desk: ObservableObject {
         let since = Int(Date().timeIntervalSince1970) - 1800
         find("after:\(since) -in:sent {subject:code subject:verification subject:verify subject:\"sign in\" subject:\"sign-in\" subject:signin subject:\"log in\" subject:login subject:passcode subject:\"one-time\" subject:otp subject:\"magic link\"}",
              title: "Sign-in mail", open: true)
+    }
+
+    /// Marks a search for one thread by its id. No Gmail search looks like it.
+    private static let one = "emailer-thread:"
+    private var single: Bool { search?.hasPrefix(Self.one) == true }
+
+    /// Opens one thread wherever it sits, from emailer://thread/<id> or to put a reply back. Esc returns to the view.
+    func openThread(_ id: String) {
+        guard phase == .ready, !id.isEmpty, id.allSatisfy(\.isHexDigit) else { return }
+        find(Self.one + id, title: "Thread", open: true)
     }
 
     /// ⌘G opens Gmail in the browser, at the open thread if there is one, signed in as Emailer's account.
@@ -318,6 +379,7 @@ final class Desk: ObservableObject {
             add("Mark unread", "⇧U") { $0.act(.unread) }
             if box != .inbox || search != nil { add("Move to the inbox", "M") { $0.act(.inbox) } }
             if canWatch { add("Watch in Dodo", "W") { $0.startWatch() } }
+            if t.letters.contains(where: \.bulk) { add("Unsubscribe", "X") { $0.unsubscribe() } }
         }
         if mode == .read, let t = current {
             if t.letters.contains(where: { $0.html != nil }) { add(showsImages(t) ? "Hide images" : "Load images", "I") { $0.toggleImages() } }
@@ -387,6 +449,8 @@ final class Desk: ObservableObject {
     private func cameBack() {
         if let a = awaySince, Date().timeIntervalSince(a) > 600, mode != .reply { covered = true }
         awaySince = nil
+        // Mail may have come or gone elsewhere, so Tab waits for a new read of each view.
+        if !demo { checked = [] }
     }
 
     func uncover() {
@@ -420,7 +484,10 @@ final class Desk: ObservableObject {
 
     private func setDelivered(_ d: Date) {
         delivered = d
-        if !demo { UserDefaults.standard.set(d, forKey: "delivered") }
+        guard !demo else { return }
+        // The delivery may have filled the gated views.
+        checked.subtract(Box.allCases.filter(\.gated))
+        UserDefaults.standard.set(d, forKey: "delivered")
     }
 
     // MARK: Reading the view
@@ -447,7 +514,9 @@ final class Desk: ObservableObject {
                     mine = Set(aliases.keys)
                 }
                 let list: [(id: String, history: String)]
-                if let q {
+                if let q, q.hasPrefix(Self.one) {
+                    list = try await gmail.one(String(q.dropFirst(Self.one.count)))
+                } else if let q {
                     list = try await gmail.list(q: q)
                 } else {
                     if b.system == nil, labelIDs[b.rawValue] == nil { labelIDs = try await gmail.labels() }
@@ -465,6 +534,7 @@ final class Desk: ObservableObject {
                 if q == nil {
                     if b.gated { next = next.filter { $0.at <= delivered } }
                     listed.insert(b)
+                    checked.insert(b)
                     guard b == box else { return lists[b] = next }
                 }
                 // The open thread stays while you're in it, even when it left the view elsewhere.
@@ -474,11 +544,12 @@ final class Desk: ObservableObject {
                 show(next)
                 loaded = true
                 error = nil
-                if !warmed { warmed = true; warm() }
+                sweep()
                 if openFound, q != nil {
                     openFound = false
                     sel = 0
                     open()
+                    putBack()
                 }
             } catch Fail.auth {
                 signOut()
@@ -488,27 +559,51 @@ final class Desk: ObservableObject {
         }
     }
 
-    /// Reads every other view once, in the background, so the first switch to one shows its rows at once.
-    private func warm() {
-        guard let gmail else { return }
+    /// Reads the other views in the background after each read of the one on screen, so a switch shows its rows
+    /// at once and Tab knows which views are empty. A gated view can't change until its next delivery, so one
+    /// read lasts until then.
+    private func sweep() {
+        guard let gmail, !sweeping else { return }
+        sweeping = true
         Task {
+            var overlapped = false
+            defer {
+                sweeping = false
+                // A Tab still waiting asks again when a write got in the way. Otherwise Gmail didn't answer,
+                // so Tab goes in and the view says why.
+                if tabbing != nil, overlapped { sweepSoon() } else { tabOn(sure: true) }
+            }
             if labelIDs.isEmpty { labelIDs = (try? await gmail.labels()) ?? [:] }
-            for b in Box.allCases where !listed.contains(b) {
+            for b in Box.round + [.starred] where !b.gated || !checked.contains(b) {
                 let started = writes
-                guard let label = b.system ?? labelIDs[b.rawValue],
+                // A label Gmail doesn't have holds nothing, so Tab passes it.
+                if b.system == nil, !labelIDs.isEmpty, labelIDs[b.rawValue] == nil { checked.insert(b) }
+                guard b != box, let label = b.system ?? labelIDs[b.rawValue],
                       let list = try? await gmail.list(label),
                       let fresh = try? await gmail.threads(list.filter { seen[$0.id]?.history != $0.history }.map(\.id))
                 else { continue }
                 for c in fresh { seen[c.id] = c }
-                // A real read of the view, or an archive or trash meanwhile, wins over this one.
-                // A refresh meanwhile may have pruned a thread this list counted on, so it waits for its own read.
-                guard !listed.contains(b), b != box, writing == 0, started == writes, list.allSatisfy({ seen[$0.id] != nil }) else { continue }
+                // A switch to the view, or an archive or trash meanwhile, wins over this read.
+                // A refresh meanwhile may have pruned a thread this list counted on, so the next sweep takes it.
+                guard b != box, writing == 0, started == writes, list.allSatisfy({ seen[$0.id] != nil }) else {
+                    overlapped = true
+                    continue
+                }
                 var next = list.compactMap { seen[$0.id] }
                 if b.gated { next = next.filter { $0.at <= delivered } }
                 lists[b] = next
                 listIDs[b] = list.map(\.id)
                 listed.insert(b)
+                checked.insert(b)
+                tabOn()
             }
+        }
+    }
+
+    private func sweepSoon() {
+        Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            sweep()
         }
     }
 
@@ -553,7 +648,10 @@ final class Desk: ObservableObject {
     }
 
     func back() {
-        if mode == .read { mode = .list }
+        guard mode == .read else { return }
+        mode = .list
+        // A list of one thread says nothing, so it goes straight back to the view.
+        if single { endSearch() }
     }
 
     /// I shows the open thread's remote images, or hides them again. They stay off for every other thread.
@@ -638,6 +736,56 @@ final class Desk: ObservableObject {
             case .star: try await g.modify(c.id, add: c.starred ? [] : ["STARRED"], remove: c.starred ? ["STARRED"] : [])
             case .unread: try await g.modify(c.id, add: ["UNREAD"])
             case .inbox: try await g.modify(c.id, add: ["INBOX"], remove: own ? [label] : [])
+            }
+        }
+        // A thread opened on its own leaves nothing behind it. Z in the view still takes this back.
+        if single, rows.isEmpty {
+            if a == .trash || archives && box == .inbox { lists[box]?.removeAll { $0.id == c.id } }
+            if let u = undos["search"]?.popLast() { undos[box.rawValue, default: []].append(u) }
+            endSearch()
+        }
+    }
+
+    /// X leaves the mailing list the mail came from, on a second press, since nothing takes it back.
+    /// A list that offers one-click gets that. Others get a mail, or their web page opens.
+    func unsubscribe() {
+        guard mode != .reply, let c = current else { return }
+        guard let l = target?.bulk == true ? target : c.letters.last(where: \.bulk),
+              let way = Unsubscribe(header: l.unsubscribe, post: l.unsubscribePost) else { return flash("This mail has no unsubscribe link") }
+        let name = senderName(l.from)
+        guard let w = leaving, w.letter == l.id, Date() < w.until else {
+            leaving = (l.id, Date().addingTimeInterval(3))
+            return flash("Press X again to unsubscribe from \(name)")
+        }
+        leaving = nil
+        if demo { return flash("Unsubscribed from \(name)") }
+        switch way {
+        case .web(let u):
+            NSWorkspace.shared.open(u)
+            flash("Finish in the browser")
+        case .post(let u):
+            Task {
+                do {
+                    try await Unsubscribe.click(u)
+                    flash("Unsubscribed from \(name)")
+                } catch {
+                    NSWorkspace.shared.open(u)
+                    flash("One click didn't work. Finish in the browser.")
+                }
+            }
+        case .mail(let m):
+            guard let gmail else { return }
+            let raw = Outgoing.mime(to: addresses(m.to).filter { !$0.email.isEmpty }, cc: [], from: replyFrom(l, aliases: aliases, account: email),
+                                    subject: m.subject.isEmpty ? "unsubscribe" : m.subject, body: m.body.isEmpty ? "unsubscribe" : m.body, signOff: [])
+            sending += 1
+            Task {
+                defer { sending -= 1 }
+                do {
+                    try await gmail.send(raw, thread: nil)
+                    flash("Asked \(name) to unsubscribe you")
+                } catch {
+                    flash("Not unsubscribed. \(firstLine(Self.describe(error)))")
+                }
             }
         }
     }
@@ -771,12 +919,113 @@ final class Desk: ObservableObject {
         compose = d
     }
 
+    /// A mailto: link, from a mail or any other app, opens as a new mail. One you're writing stays as it is.
+    func write(to link: Mailto) {
+        guard phase == .ready else { return }
+        if let d = compose, !d.blank { return d.error = "Send or discard this mail first, then click the address again" }
+        compose = nil
+        newMail()
+        compose?.to = link.to
+        compose?.cc = link.cc
+        compose?.bcc = link.bcc
+        compose?.subject = link.subject
+        compose?.body = link.body
+    }
+
     /// Esc: the first press on a draft with text arms, the second discards.
     func discard(_ d: Draft) {
         guard d.mayDiscard() else { return }
-        if d === compose { return compose = nil }
-        reply = nil
-        mode = current == nil ? .list : .read
+        if d === compose {
+            compose = nil
+        } else {
+            reply = nil
+            mode = current == nil ? .list : .read
+        }
+        if !demo { store.remove(d) }
+        bringHeld()
+    }
+
+    // MARK: Keeping drafts
+
+    private func autosave(_ d: Draft?, was old: Draft?) {
+        if let old { saves[old.id] = nil }
+        guard !demo, let d else { return }
+        saves[d.id] = d.objectWillChange.debounce(for: .seconds(1), scheduler: RunLoop.main).sink { [weak self, weak d] _ in
+            if let d { self?.keep(d) }
+        }
+    }
+
+    private func keep(_ d: Draft, sending: Bool = false) {
+        guard !demo else { return }
+        guard !d.blank || sending else { return store.remove(d) }
+        do { try store.save(d, sending: sending) } catch { flash("Draft not saved. \(firstLine(error.localizedDescription))") }
+    }
+
+    private func restoreDrafts() {
+        guard !demo, phase == .ready else { return }
+        // Signing in again finds the drafts already open on disk too.
+        let open = Set(([reply, compose, resume].compactMap { $0 } + held).map(\.id))
+        store.load().filter { !open.contains($0.id) }.forEach(bring)
+    }
+
+    /// Puts a draft back on screen: a new mail in its window, a reply above its thread. With one open already, it waits.
+    private func bring(_ d: Draft) {
+        guard let p = d.parent else {
+            if compose == nil { compose = d } else { held.append(d) }
+            return
+        }
+        guard mode != .reply, resume == nil else { return held.append(d) }
+        if let i = rows.firstIndex(where: { $0.id == p.thread }) {
+            uncover()
+            sel = i
+            reply = d
+            mode = .reply
+        } else {
+            openThread(p.thread)
+            resume = d
+        }
+    }
+
+    private func bringHeld() {
+        let h = held
+        held = []
+        h.forEach(bring)
+    }
+
+    /// The thread a reply belongs to has been read. When it's gone, the reply becomes a new mail.
+    private func putBack() {
+        guard let d = resume else { return }
+        resume = nil
+        if current != nil {
+            reply = d
+            mode = .reply
+        } else {
+            endSearch()
+            d.parent = nil
+            bring(d)
+        }
+    }
+
+    /// You went elsewhere before the reply's thread was read, so the reply waits its turn.
+    private func shelveResume() {
+        guard let d = resume else { return }
+        resume = nil
+        held.append(d)
+    }
+
+    /// True while Gmail hasn't answered for a sent mail, an archive or a trash.
+    var busy: Bool { sending > 0 || writing > 0 }
+
+    /// Writes open drafts to disk now, for a quit.
+    func keepDrafts() { [reply, compose].compactMap { $0 }.forEach { keep($0) } }
+
+    /// Waits for Gmail before a quit: up to 30 seconds for mail, 5 for the rest. False when a mail was refused,
+    /// so it can be seen. One still on its way after that is on disk and comes back at the next launch.
+    func settle() async -> Bool {
+        if sending > 0 { flash("Sending before Emailer quits") }
+        let before = refused, start = Date()
+        while Date().timeIntervalSince(start) < (sending > 0 ? 30 : 5), busy { try? await Task.sleep(for: .milliseconds(50)) }
+        return refused == before
     }
 
     /// Optimistic: the draft goes at once and comes back, with the reason, only if Gmail refuses it.
@@ -795,24 +1044,25 @@ final class Desk: ObservableObject {
                           quote: copy.quote, files: files, inReplyTo: copy.parent?.messageID ?? "", references: copy.parent?.references ?? "")
         }
         if demo { return print(mime(copy.files)) }
+        keep(copy, sending: true)
         guard let gmail else { return }
+        bringHeld()
+        sending += 1
         Task {
+            defer { sending -= 1 }
             do {
                 // A forward's files come from Gmail first.
                 var files = copy.files
                 for i in files.indices where files[i].data == nil { files[i].data = try await gmail.file(files[i]) }
                 try await gmail.send(mime(files), thread: copy.parent?.thread)
+                store.remove(copy)
                 refresh()
             } catch {
                 copy.error = "Not sent. \(Self.describe(error))"
-                // shortcut: replaces a draft started in the seconds the send took; keep both if that ever bites.
-                if fresh {
-                    compose = copy
-                } else {
-                    if let i = rows.firstIndex(where: { $0.id == copy.parent?.thread }) { sel = i }
-                    reply = copy
-                    mode = .reply
-                }
+                refused += 1
+                keep(copy)
+                bring(copy)
+                if held.contains(where: { $0 === copy }) { flash("“\(copy.subject)” wasn't sent. It opens after this one.") }
                 if case Fail.auth = error { signOut() }
             }
         }
@@ -923,7 +1173,7 @@ final class Desk: ObservableObject {
     }
 
     private func signOut() {
-        Keychain.app.delete()
+        if !injected { Keychain.app.delete() }
         gmail = nil
         phase = .needSignIn
     }
@@ -967,6 +1217,8 @@ final class Desk: ObservableObject {
         var stats = letter("d2", "Substack <no-reply@substack.com>", "Your weekly stats for radical Briefing", 300,
                            html: "<html><head><style>body{font-family:Georgia,serif}</style></head><body><div style=\"max-width:560px;margin:auto\"><h2>Your week on radical Briefing</h2><p>You gained <b>214</b> subscribers.</p><p><a href=\"https://substack.com\">See your dashboard</a></p><img src=\"https://example.com/pixel.gif\" width=1 height=1></div></body></html>")
         stats.labels.insert("STARRED")
+        stats.bulk = true
+        stats.unsubscribe = "<https://example.com/unsubscribe>"
         return [
             Conversation(id: "t1", history: "1", letters: [first, mine, last]),
             Conversation(id: "t2", history: "1", letters: [letter("d3", "Marc Schröder <marc@example.com>", "Quick question about the OUTLEARN foreword", 60, unread: true, text: "Do you have ten minutes this week?")]),

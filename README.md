@@ -23,6 +23,10 @@ Emailer is a keyboard-first Gmail client for macOS. It covers triage, reading, r
 - **Sign-off and footer.** A sign-off goes under every mail. A footer goes under your first mail in a thread, and only from the account's own address.
 - **Cover.** Emailer opens behind a plain cover so the inbox doesn't pull you in. Esc lifts it, and it comes back after ten minutes away.
 
+- **Drafts.** An unsent mail stays on this Mac in `~/.config/emailer/drafts` and comes back at the next launch, open where you left it. Quitting waits for a mail that is still going out.
+- **Unsubscribe (X).** Press it twice to leave the mailing list a mail came from. Emailer uses the list's one-click link when there is one, then its unsubscribe address, then its web page.
+- **Links.** An address you click anywhere starts a mail here. Emailer makes itself the default mail app at its first launch, once, and macOS doesn't ask. Mail's settings change it back. `emailer://thread/<id>` opens one Gmail thread, and Dodo uses it for the Gmail links in its todos.
+
 ## Keys
 
 | Key | Does |
@@ -35,13 +39,14 @@ Emailer is a keyboard-first Gmail client for macOS. It covers triage, reading, r
 | S | Star or unstar |
 | ⇧U | Mark unread |
 | M | Move to the inbox |
+| X | Unsubscribe, on a second press |
 | Z | Undo |
 | R A F | Reply, reply all, forward |
 | C | New mail |
 | / | Search Gmail |
 | G then I S B N P R | Go to a view |
 | B | Back to the inbox |
-| ⇥ ⇧⇥ | Round of the inbox, bulk, newsletter, spam-ish and rescued, skipping empty views, from the list |
+| ⇥ ⇧⇥ | Round of the inbox, bulk, newsletter, spam-ish and rescued, from the list. It skips empty views, and waits a moment for one it hasn't checked yet |
 | H I ; | Text or HTML, images, expand all |
 | N P | Pick a mail down or up the thread |
 | Space, ⌘S | Quick Look the files, save them |

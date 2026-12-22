@@ -8,7 +8,6 @@ enum Theme {
     static let bodyNS = dynNS(0xF3F3F1, 0x2E2E2C)
     static let body = Color(nsColor: bodyNS)
     static let ink = dyn(0x222220, 0xDEDDD7)
-    static let inkNS = dynNS(0x222220, 0xDEDDD7)
     /// The cursor, a blue deep enough to see on the white field.
     static let caretNS = dynNS(0x2A8AD4, 0x6CBEF4)
     static let caret = Color(nsColor: caretNS)

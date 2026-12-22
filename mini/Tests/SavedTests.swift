@@ -2,7 +2,7 @@ import XCTest
 @testable import EmailerMini
 
 final class SavedTests: XCTestCase {
-    /// A state file from before `seen`, or from 0.7 with its `rows`, still loads, so an update keeps the schedule.
+    /// A state file with fields that are gone, or without `seen`, still loads, so an update keeps the schedule.
     func testOldStateFilesStillLoad() throws {
         let old = #"{"last": 1795890457, "every": 90, "early_day": "2026-11-28", "early": 2}"#
         let s = try JSONDecoder().decode(Saved.self, from: Data(old.utf8))

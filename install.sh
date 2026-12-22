@@ -26,7 +26,7 @@ iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/Emailer.icns"
 cp assets/plane-ink.svg assets/plane-tint.svg "$APP/Contents/Resources/"
 rm -rf "$ICONSET"
 
-VERSION=0.1.0
+VERSION=2026.12.22
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -50,6 +50,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <array><dict>
     <key>CFBundleURLName</key><string>local.emailer</string>
     <key>CFBundleURLSchemes</key><array><string>emailer</string></array>
+  </dict><dict>
+    <key>CFBundleURLName</key><string>Email address</string>
+    <key>CFBundleTypeRole</key><string>Editor</string>
+    <key>CFBundleURLSchemes</key><array><string>mailto</string></array>
   </dict></array>
 </dict>
 </plist>
@@ -65,7 +69,8 @@ RUNNING=0
 if pgrep -xq Emailer; then
   RUNNING=1
   osascript -e 'quit app "Emailer"'
-  for _ in {1..50}; do pgrep -xq Emailer || break; sleep 0.2; done
+  # A mail on its way out holds the quit for up to 30 seconds.
+  for _ in {1..175}; do pgrep -xq Emailer || break; sleep 0.2; done
   if pgrep -xq Emailer; then echo "Emailer didn't quit. Quit it and rerun." >&2; exit 1; fi
 fi
 
