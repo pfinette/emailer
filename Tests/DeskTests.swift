@@ -24,7 +24,7 @@ final class FakeGmail: URLProtocol, @unchecked Sendable {
         } else if path.hasSuffix("/messages/send") {
             if Self.refuse { code = 400 } else { Self.sent += 1 }
         } else if path.hasSuffix("/labels") {
-            json = #"{"labels":[{"id":"L1","name":"bulk"},{"id":"L2","name":"newsletter"},{"id":"L3","name":"spam-ish"},{"id":"L4","name":"rescued"}]}"#
+            json = #"{"labels":[{"id":"L1","name":"bulk"},{"id":"L2","name":"newsletter"},{"id":"L3","name":"spammy"},{"id":"L4","name":"rescued"}]}"#
         } else if path.hasSuffix("/threads") {
             let label = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "labelIds" }?.value ?? ""
             Self.listed.append(label)
@@ -113,7 +113,7 @@ final class DeskTests: XCTestCase {
         try await wait("Tab lands on rescued") { d.box == .rescued }
     }
 
-    /// Bulk, newsletter and spam-ish change only with a delivery, so a refresh leaves them alone.
+    /// Bulk, newsletter and spammy change only with a delivery, so a refresh leaves them alone.
     func testARefreshReadsGatedViewsOnlyAfterADelivery() async throws {
         FakeGmail.threads = ["INBOX": ["a1"]]
         let d = desk()

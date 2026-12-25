@@ -308,7 +308,7 @@ final class EmailerTests: XCTestCase {
         XCTAssertTrue(Desk.matches("Reply all", "r"))
         XCTAssertTrue(Desk.matches("Reply all", "rep al"))
         XCTAssertFalse(Desk.matches("Forward", "r"))
-        XCTAssertTrue(Desk.matches("Go to spam-ish", "spam"))
+        XCTAssertTrue(Desk.matches("Go to spammy", "spam"))
         XCTAssertTrue(Desk.matches("Mark unread", ""))
     }
 

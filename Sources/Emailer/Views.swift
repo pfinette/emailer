@@ -548,7 +548,7 @@ private struct Footer: View {
                 } else if d.mode == .list {
                     Hint(key: "Z", label: "Undo") { d.undo() }
                     if d.box == .inbox { Hint(key: "C", label: "Compose") { d.newMail() } }
-                    if d.box.gated { Hint(key: "⌘R", label: "Deliver") { d.deliverNow() }.help("Deliver bulk, newsletter and spam-ish now") }
+                    if d.box.gated { Hint(key: "⌘R", label: "Deliver") { d.deliverNow() }.help("Deliver bulk, newsletter and spammy now") }
                     if d.box != .inbox, !d.rows.isEmpty { Hint(key: "⌘⌫", label: "Trash all") { d.trashAll() } }
                     Hint(key: "⌘K", label: "More") { d.openPalette() }.help("Every command, and Gmail search")
                 }

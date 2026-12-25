@@ -29,7 +29,7 @@ final class Desk: ObservableObject {
     @Published private(set) var phase = Phase.starting
     /// The view on screen: the inbox, or one of the quiet group.
     @Published private(set) var box = Box.inbox
-    /// The last delivery for bulk, newsletter and spam-ish. They show mail up to this moment.
+    /// The last delivery for bulk, newsletter and spammy. They show mail up to this moment.
     @Published private(set) var delivered: Date
     /// The Gmail search on screen in place of the view, and its headline.
     @Published private(set) var search: String?
@@ -467,7 +467,7 @@ final class Desk: ObservableObject {
         refresh()
     }
 
-    /// ⌘R delivers bulk, newsletter and spam-ish now, as a scheduled delivery would.
+    /// ⌘R delivers bulk, newsletter and spammy now, as a scheduled delivery would.
     func deliverNow() {
         guard !holdForReply() else { return }
         setDelivered(Date())
@@ -1243,7 +1243,7 @@ final class Desk: ObservableObject {
         case "palette": open(); openPalette(); palette = "r"
         case "search": find("esade")
         case "bulk": go(.bulk)
-        case "empty": go(.spamish)
+        case "empty": go(.spammy)
         case "rest": go(.bulk)
         case "compose": newMail(); compose?.to = "Lena Hoffmann <lena.hoffmann@esade.edu>"; compose?.subject = "Slides for Thursday"
             compose?.body = "Hi Lena,\n\nThe slides are attached. **Two things** for *Thursday*:\n\n1. The room needs a second screen\n2. Lunch for 42\n  - vegetarian options\n\nPascal"

@@ -11,8 +11,8 @@ Emailer is a keyboard-first Gmail client for macOS. It covers triage, reading, r
 ## How it works
 
 - **One key per action.** J and K move, ↵ opens, E archives, # trashes, S stars, R, A and F reply, reply all and forward, Z undoes. ? shows every key.
-- **The inbox and the quiet group.** The inbox is the default view. Starred, bulk, newsletter, spam-ish and rescued sit one key away (G then S, B, N, P or R). B goes back to the inbox. Bulk, newsletter and spam-ish are Gmail labels you create and fill with your own filters, and rescued is a label too. Emailer shows them by name and tells you when Gmail has no such label.
-- **Deliveries.** Bulk, newsletter and spam-ish hold new mail back until the next delivery, at 5:30, 11:00 and 16:00. ⌘R delivers now. Nothing shows a count.
+- **The inbox and the quiet group.** The inbox is the default view. Starred, bulk, newsletter, spammy and rescued sit one key away (G then S, B, N, P or R). B goes back to the inbox. Bulk, newsletter and spammy are Gmail labels you create and fill with your own filters, and rescued is a label too. Emailer shows them by name and tells you when Gmail has no such label.
+- **Deliveries.** Bulk, newsletter and spammy hold new mail back until the next delivery, at 5:30, 11:00 and 16:00. ⌘R delivers now. Nothing shows a count.
 - **⌘K.** The command palette lists every action with its key. Typing a query and pressing ↵ searches Gmail. `/` opens it for search directly.
 - **Search.** Any Gmail search works. Esc or U ends it.
 - **Sign-in mail (⌘L).** Finds the code or magic link mail of the last half hour, wherever a filter put it, and opens the newest.
@@ -46,7 +46,7 @@ Emailer is a keyboard-first Gmail client for macOS. It covers triage, reading, r
 | / | Search Gmail |
 | G then I S B N P R | Go to a view |
 | B | Back to the inbox |
-| ⇥ ⇧⇥ | Round of the inbox, bulk, newsletter, spam-ish and rescued, from the list. It skips empty views, and waits a moment for one it hasn't checked yet |
+| ⇥ ⇧⇥ | Round of the inbox, bulk, newsletter, spammy and rescued, from the list. It skips empty views, and waits a moment for one it hasn't checked yet |
 | H I ; | Text or HTML, images, expand all |
 | N P | Pick a mail down or up the thread |
 | Space, ⌘S | Quick Look the files, save them |
@@ -72,7 +72,7 @@ Emailer talks to Gmail through an OAuth client you create yourself.
 3. Save it as `~/.config/emailer/client.json`. Emailer Mini reads its own copy at `~/.config/emailer-mini/client.json`, and the same file works.
 4. Open Emailer and sign in. It opens the browser, asks for `gmail.modify` (read, label, trash and send), and keeps the refresh token in the Keychain under `local.emailer`. Emailer Mini asks for `gmail.readonly` only.
 
-Create the Gmail labels `bulk`, `newsletter`, `spam-ish` and `rescued`, and filter mail into them as you like. Without them, those views say Gmail has no such label.
+Create the Gmail labels `bulk`, `newsletter`, `spammy` and `rescued`, and filter mail into them as you like. Without them, those views say Gmail has no such label.
 
 These optional files live in `~/.config/emailer`.
 

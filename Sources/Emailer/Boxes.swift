@@ -1,11 +1,11 @@
 import Foundation
 
 // The inbox and the quiet group. Each is its own place, and none shows a count, so
-// nothing pulls you in. bulk, newsletter and spam-ish hold new mail back until the
+// nothing pulls you in. bulk, newsletter and spammy hold new mail back until the
 // next delivery.
 
 enum Box: String, CaseIterable, Sendable {
-    case inbox, starred, bulk, newsletter, spamish = "spam-ish", rescued
+    case inbox, starred, bulk, newsletter, spammy, rescued
 
     var title: String {
         switch self {
@@ -22,7 +22,7 @@ enum Box: String, CaseIterable, Sendable {
         case .starred: "s"
         case .bulk: "b"
         case .newsletter: "n"
-        case .spamish: "p"
+        case .spammy: "p"
         case .rescued: "r"
         }
     }
@@ -36,10 +36,10 @@ enum Box: String, CaseIterable, Sendable {
         }
     }
 
-    var gated: Bool { [.bulk, .newsletter, .spamish].contains(self) }
+    var gated: Bool { [.bulk, .newsletter, .spammy].contains(self) }
 
     /// The round Tab takes, from the inbox through the views to review and back.
-    static let round: [Box] = [.inbox, .bulk, .newsletter, .spamish, .rescued]
+    static let round: [Box] = [.inbox, .bulk, .newsletter, .spammy, .rescued]
 }
 
 /// Deliveries at 05:30, 11:00 and 16:00. A delivery happens at the first look on or after its time
