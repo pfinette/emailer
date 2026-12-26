@@ -12,6 +12,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// The new mail window, while there is a new mail.
     private var composer: NSWindow?
     private var keys: NSWindow?
+    /// True when emailer://new started Emailer: only the new mail shows, and Emailer quits once it's sent or dropped.
+    /// Asking for the inbox ends it.
+    private var brief = false
     /// When g was pressed, for g i, g s and the other views.
     private var gAt: Date?
     private var watch: AnyCancellable?
@@ -48,7 +51,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.setContentSize(NSSize(width: min(820, screen.width * 0.8), height: min(780, screen.height * 0.8)))
         window.center()
         // A demo run for screenshots leaves the keyboard where it is.
-        if desk.demo { window.orderFrontRegardless() } else { window.makeKeyAndOrderFront(nil); NSApp.activate() }
+        if !brief {
+            if desk.demo { window.orderFrontRegardless() } else { window.makeKeyAndOrderFront(nil) }
+        }
+        if !desk.demo { NSApp.activate() }
 
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
             let k = Press(code: e.keyCode, chars: e.charactersIgnoringModifiers ?? "", flags: e.modifierFlags, repeats: e.isARepeat)
@@ -78,7 +84,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard desk.busy else { return .terminateNow }
         Task {
             let quit = await desk.settle()
-            if !quit { showInbox() }
+            // A mail refused in a brief run comes back in its own window. Without a sign-in, only the inbox can help.
+            if !quit, !brief || desk.compose == nil || desk.phase != .ready { showInbox() }
             sender.reply(toApplicationShouldTerminate: quit)
         }
         return .terminateLater
@@ -89,6 +96,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard let d else {
             composer?.orderOut(nil)
             composer = nil
+            // A draft that waited its turn may have taken this one's place.
+            if brief, desk.compose == nil { NSApp.terminate(nil) }
             return
         }
         if composer == nil {
@@ -104,7 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             w.contentMinSize = NSSize(width: 520, height: 400)
             w.isReleasedWhenClosed = false
             w.delegate = self
-            w.setFrameTopLeftPoint(NSPoint(x: window.frame.minX + 40, y: window.frame.maxY - 40))
+            if brief { w.center() } else { w.setFrameTopLeftPoint(NSPoint(x: window.frame.minX + 40, y: window.frame.maxY - 40)) }
             composer = w
         }
         composer?.contentView = NSHostingView(rootView: NewMail(c: desk, d: d))
@@ -125,13 +134,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     /// emailer://inbox, from a click on Emailer Mini's dot: the inbox, read fresh. emailer://thread/<id>, from a todo
-    /// in Dodo: that thread. mailto: a new mail. A reply in progress stays as it is.
+    /// in Dodo: that thread. mailto: a new mail. emailer://new, from Alfred: a new mail, and nothing else if Emailer
+    /// wasn't running. A reply in progress stays as it is.
     /// On a cold start the link can arrive before the window exists, so showInbox() tolerates a missing window.
     func application(_ application: NSApplication, open urls: [URL]) {
         for u in urls {
             if let m = Mailto(u) {
                 desk.write(to: m)
                 composer?.makeKeyAndOrderFront(nil)
+                continue
+            }
+            if u.host == "new" {
+                desk.newMail()
+                // No window yet means this link started Emailer. Without a sign-in there is no new mail, so the inbox shows.
+                if window == nil { brief = desk.compose != nil }
+                if desk.compose == nil { showInbox() } else { composer?.makeKeyAndOrderFront(nil) }
                 continue
             }
             if u.host == "inbox" { desk.showInbox() }
@@ -141,7 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        if window?.isVisible == false, composer?.isVisible != true { showInbox() }
+        if !brief, window?.isVisible == false, composer?.isVisible != true { showInbox() }
     }
 
     @objc private func palette() { showInbox(); desk.openPalette() }
@@ -150,6 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc private func openGmail() { desk.openGmail() }
 
     @objc private func showInbox() {
+        brief = false
         window?.makeKeyAndOrderFront(nil)
     }
 
