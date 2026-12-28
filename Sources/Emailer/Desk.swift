@@ -44,7 +44,11 @@ final class Desk: ObservableObject {
     private var openFound = false
     @Published private(set) var rows: [Conversation] = [] { didSet { prepare() } }
     @Published private(set) var sel = 0 { didSet { prepare() } }
-    @Published private(set) var mode = Mode.list
+    @Published private(set) var mode = Mode.list {
+        didSet { if (mode == .reply) != (oldValue == .reply) { onReply?(mode == .reply) } }
+    }
+    /// A reply opened or closed. Called once the mode has changed, since a window resized earlier draws the old one.
+    var onReply: ((Bool) -> Void)?
     @Published private(set) var reply: Draft? { didSet { autosave(reply, was: oldValue) } }
     /// New mail, written in its own window.
     @Published private(set) var compose: Draft? { didSet { autosave(compose, was: oldValue) } }
@@ -968,7 +972,7 @@ final class Desk: ObservableObject {
         store.load().filter { !open.contains($0.id) }.forEach(bring)
     }
 
-    /// Puts a draft back on screen: a new mail in its window, a reply above its thread. With one open already, it waits.
+    /// Puts a draft back on screen: a new mail in its window, a reply with its thread. With one open already, it waits.
     private func bring(_ d: Draft) {
         guard let p = d.parent else {
             if compose == nil { compose = d } else { held.append(d) }

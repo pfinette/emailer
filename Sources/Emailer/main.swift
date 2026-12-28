@@ -18,6 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// When g was pressed, for g i, g s and the other views.
     private var gAt: Date?
     private var watch: AnyCancellable?
+    /// The window's frame before a reply widened it, and after.
+    private var widened: (from: NSRect, to: NSRect)?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // EMAILER_APPEARANCE=dark|light pins the appearance, for screenshots.
@@ -63,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         Mailroom.onMail = { [weak desk] m in desk?.write(to: m) }
         Mailroom.onFile = { [weak desk] m, i in desk?.peek(message: m, index: i) }
         watch = desk.$compose.receive(on: RunLoop.main).sink { [weak self] d in self?.showNewMail(d) }
+        desk.onReply = { [weak self] on in self?.makeRoom(on) }
         desk.onKeys = { [weak self] in self?.showKeys() }
         desk.demoStart()
         takeMailLinks()
@@ -89,6 +92,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             sender.reply(toApplicationShouldTerminate: quit)
         }
         return .terminateLater
+    }
+
+    /// A reply widens the window for its column and centers it, as at launch. Sent or discarded, the window goes back, unless you resized it meanwhile.
+    private func makeRoom(_ on: Bool) {
+        if on {
+            guard !window.styleMask.contains(.fullScreen), let screen = window.screen ?? NSScreen.main,
+                  let width = Beside.grown(window.frame.width, on: screen.visibleFrame.width) else { return }
+            let from = window.frame
+            window.setFrame(NSRect(origin: from.origin, size: NSSize(width: width, height: from.height)), display: false)
+            window.center()
+            widened = (from, window.frame)
+        } else if let (from, to) = widened {
+            widened = nil
+            let now = window.frame
+            guard now.size == to.size else { return }
+            // A window you moved stays where you put it.
+            window.setFrame(now == to ? from : NSRect(origin: now.origin, size: from.size), display: false)
+        }
     }
 
     /// Opens a window for each new mail and closes it once the mail is sent or dropped.

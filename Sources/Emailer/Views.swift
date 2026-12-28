@@ -3,27 +3,59 @@ import SwiftUI
 import WebKit
 
 // One thing at a time: the inbox as a list, or one thread full width with the
-// newest mail on top. A reply opens above the thread it answers.
+// newest mail on top. A reply opens beside the thread it answers, or above it in a
+// narrow window.
 
 struct RootView: View {
     @ObservedObject var d: Desk
 
     var body: some View {
-        VStack(spacing: 0) {
-            Alerts(d: d).frame(height: 28).padding(.bottom, 10)
-            Screen(d: d).frame(maxHeight: .infinity)
-            if d.mode == .reply, let r = d.reply {
-                ComposerBar(c: d, d: r, isReply: true)
-            } else if d.showsCover {
-                CoverFooter(d: d)
-            } else {
-                Footer(d: d)
+        GeometryReader { g in
+            let reply = d.mode == .reply ? d.reply : nil
+            let beside = reply != nil && g.size.width >= Beside.least
+            HStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    Alerts(d: d).frame(height: 28).padding(.bottom, 10)
+                    Screen(d: d, beside: beside).frame(maxHeight: .infinity)
+                    if let reply {
+                        if !beside { ComposerBar(c: d, d: reply, isReply: true) }
+                    } else if d.showsCover {
+                        CoverFooter(d: d)
+                    } else {
+                        Footer(d: d)
+                    }
+                }
+                if beside, let reply {
+                    VStack(spacing: 0) {
+                        Composer(c: d, d: reply, isReply: true)
+                        ComposerBar(c: d, d: reply, isReply: true)
+                    }
+                    // To sits level with the subject.
+                    .padding(.top, 34)
+                    .frame(width: Beside.reply)
+                    .background(Theme.sheet)
+                }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.body)
         .overlay(alignment: .top) { if d.palette != nil { Palette(d: d) } }
         .ignoresSafeArea()
+    }
+}
+
+/// The reply's column. The window grows by its width, so the thread keeps its line breaks.
+enum Beside {
+    static let reply: CGFloat = 600
+    /// The narrowest window with room for both columns.
+    static let least: CGFloat = 1160
+    /// A window this wide already has room, so it stays as it is.
+    static let enough: CGFloat = 1420
+
+    /// The window's width with room for the reply. Nil when it is wide enough, or the screen is too narrow
+    /// for two columns.
+    static func grown(_ width: CGFloat, on screen: CGFloat) -> CGFloat? {
+        let w = min(width + reply, enough, screen)
+        return w > width && w >= least ? w : nil
     }
 }
 
@@ -126,6 +158,7 @@ private struct Alerts: View {
 
 private struct Screen: View {
     @ObservedObject var d: Desk
+    let beside: Bool
 
     var body: some View {
         switch d.phase {
@@ -144,7 +177,7 @@ private struct Screen: View {
         case .ready where d.showsCover:
             Loading(line: "Emailer Mini dots when mail comes.")
         case .ready where d.mode != .list && d.current != nil:
-            ThreadView(d: d)
+            ThreadView(d: d, beside: beside)
         case .ready where !d.loaded && d.box == .inbox:
             Loading(line: "Reading the inbox")
         case .ready:
@@ -359,15 +392,16 @@ private struct Row: View {
     }
 }
 
-/// The subject, the reply box while there is one, and the thread.
+/// The subject, the reply box unless it sits beside, and the thread.
 private struct ThreadView: View {
     @ObservedObject var d: Desk
+    let beside: Bool
 
     var body: some View {
         if let c = d.current {
             VStack(spacing: 0) {
                 Headline(text: c.subject.isEmpty ? "(no subject)" : c.subject, size: 22)
-                if let r = d.reply {
+                if let r = d.reply, !beside {
                     // The reply takes what it needs, up to three quarters of the window. The thread gets the rest.
                     GeometryReader { g in
                         VStack(spacing: 0) {
@@ -376,7 +410,7 @@ private struct ThreadView: View {
                         }
                     }
                 } else {
-                    MailWeb(html: Mailroom.page(c, me: d.mine, flip: d.flipped == c.id, pick: d.pickedHere), remote: d.showsImages(c), expand: d.expand, focus: true).padding(.top, 10)
+                    MailWeb(html: Mailroom.page(c, me: d.mine, flip: d.flipped == c.id, pick: d.pickedHere), remote: d.showsImages(c), expand: d.expand, focus: d.reply == nil).padding(.top, 10)
                 }
             }
         }

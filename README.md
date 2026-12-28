@@ -18,7 +18,7 @@ Emailer is a keyboard-first Gmail client for macOS. It covers triage, reading, r
 - **Sign-in mail (⌘L).** Finds the code or magic link mail of the last half hour, wherever a filter put it, and opens the newest.
 - **Open in Gmail (⌘G).** Opens the thread, or Gmail itself, in the browser under the account Emailer uses.
 - **Reading.** Mail shows as plain text where it can. H flips between text and HTML. Remote images stay blocked until you press I. N and P pick one mail in a thread, ; expands them all, Space opens attachments in Quick Look, and ⌘S saves them to Downloads.
-- **Writing.** Replies open inline above the thread, new mail in its own window. The body is Markdown (⌘B, ⌘I, ⌘K, lists), and the mail goes out as plain text and HTML. ⌘⇧C and ⌘⇧B add Cc and Bcc, ⌘⇧A attaches a file, ⌘↵ sends.
+- **Writing.** Replies open beside the thread: the window widens for them and goes back after. On a small screen they open above it. New mail gets its own window. The body is Markdown (⌘B, ⌘I, ⌘K, lists), and the mail goes out as plain text and HTML. ⌘⇧C and ⌘⇧B add Cc and Bcc, ⌘⇧A attaches a file, ⌘↵ sends.
 - **Reply from the right address.** A mail to one of your Gmail send-as aliases is answered from that alias. Reply all leaves out your own addresses and the ones in `not-me.txt`.
 - **Sign-off and footer.** A sign-off goes under every mail. A footer goes under your first mail in a thread, and only from the account's own address.
 - **Cover.** Emailer opens behind a plain cover so the inbox doesn't pull you in. Esc lifts it, and it comes back after ten minutes away.

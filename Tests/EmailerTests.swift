@@ -12,6 +12,13 @@ final class EmailerTests: XCTestCase {
         return l
     }
 
+    func testReplyWidensTheWindowWithinTheScreen() {
+        XCTAssertEqual(Beside.grown(820, on: 2000), 1420)
+        XCTAssertEqual(Beside.grown(820, on: 1280), 1280)
+        XCTAssertNil(Beside.grown(1500, on: 2000), "already wide")
+        XCTAssertNil(Beside.grown(820, on: 1100), "no room for two columns")
+    }
+
     func testConversationDropsDraftsAndTrashAndKeepsOldestFirst() throws {
         func m(_ id: String, _ at: Int, _ labels: [String]) -> GmailMessage {
             let json = #"{"id":"\#(id)","labelIds":\#(labels),"internalDate":"\#(at)000"}"#
