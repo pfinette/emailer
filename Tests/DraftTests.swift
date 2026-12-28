@@ -72,16 +72,15 @@ final class DraftTests: XCTestCase {
         XCTAssertNil(Mailto(URL(string: "emailer://inbox")!))
     }
 
-    func testUnsubscribePicksOneClickThenMailThenWeb() {
-        let both = "<mailto:leave@list.co?subject=stop>, <https://list.co/u?id=1>"
-        XCTAssertEqual(Unsubscribe(header: both, post: "List-Unsubscribe=One-Click"), .post(URL(string: "https://list.co/u?id=1")!))
-        var mail = Mailto(URL(string: "mailto:leave@list.co")!)!
+    func testUnsubscribeOffersReviewWithoutBlindCopiesOrAutomaticPosts() throws {
+        let both = "<mailto:leave@list.co?subject=stop&bcc=other@list.co&cc=another@list.co>, <https://list.co/u>"
+        var mail = try XCTUnwrap(Mailto(URL(string: "mailto:leave@list.co")!))
         mail.subject = "stop"
-        XCTAssertEqual(Unsubscribe(header: both, post: ""), .mail(mail))
-        XCTAssertEqual(Unsubscribe(header: "<https://list.co/u>", post: ""), .web(URL(string: "https://list.co/u")!))
-        // One click needs https.
-        XCTAssertEqual(Unsubscribe(header: "<http://list.co/u>", post: "List-Unsubscribe=One-Click"), .web(URL(string: "http://list.co/u")!))
-        XCTAssertNil(Unsubscribe(header: "<file:///etc/passwd>", post: "List-Unsubscribe=One-Click"))
-        XCTAssertNil(Unsubscribe(header: "", post: ""))
+        mail.body = "unsubscribe"
+        XCTAssertEqual(Unsubscribe(header: both), .mail(mail))
+        XCTAssertEqual(Unsubscribe(header: "<https://list.co/u>"), .web(URL(string: "https://list.co/u")!))
+        XCTAssertNil(Unsubscribe(header: "<http://list.co/u>"))
+        XCTAssertNil(Unsubscribe(header: "<file:///etc/passwd>"))
+        XCTAssertNil(Unsubscribe(header: ""))
     }
 }

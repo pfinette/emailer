@@ -28,7 +28,7 @@ private let list: Section = ("List", [
     ("S", "Star or unstar"),
     ("⇧U", "Mark unread"),
     ("M", "Move to the inbox"),
-    ("X", "Unsubscribe, on a second press"),
+    ("X", "Review unsubscribe request on a second press"),
     ("⌘⌫", "Trash all in a label view"),
     ("esc U", "End a search"),
 ])

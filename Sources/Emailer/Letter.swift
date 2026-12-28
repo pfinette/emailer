@@ -15,9 +15,8 @@ struct Letter: Sendable, Equatable {
     var references = ""
     /// Sent to a list, as newsletters and notices are. Their HTML is the mail; their text part is an afterthought.
     var bulk = false
-    /// The mail's List-Unsubscribe and List-Unsubscribe-Post headers, for X.
+    /// The mail's List-Unsubscribe header, for X.
     var unsubscribe = ""
-    var unsubscribePost = ""
     var at = Date(timeIntervalSince1970: 0)
     var text: String?
     var html: String?
@@ -129,7 +128,6 @@ extension Letter {
         messageID = header(h, "Message-ID")
         references = header(h, "References")
         unsubscribe = header(h, "List-Unsubscribe")
-        unsubscribePost = header(h, "List-Unsubscribe-Post")
         bulk = !unsubscribe.isEmpty
         labels = Set(m.labelIds ?? [])
         // Gmail sends the snippet HTML-escaped.
@@ -234,14 +232,18 @@ private func usable(_ email: String) -> Bool {
         && !email.contains { $0.isWhitespace || "<>\",;()".contains($0) }
 }
 
-/// Reply all: the sender (or Reply-To) and everyone on To, then everyone on Cc.
-/// Drops the not-me addresses and repeats. With no one left on To, Cc moves up.
+private func replyAddresses(_ l: Letter) -> [Address] {
+    let preferred = addresses(l.replyTo)
+    if !preferred.isEmpty && preferred.allSatisfy({ !$0.email.isEmpty }) { return preferred }
+    return addresses(l.from).filter { !$0.email.isEmpty }
+}
+
 func replyAll(_ l: Letter, notMe: Set<String>) -> (to: [Address], cc: [Address]) {
     var seen = notMe
     func keep(_ list: [Address]) -> [Address] {
         list.filter { !$0.email.isEmpty && seen.insert($0.email.lowercased()).inserted }
     }
-    let to = keep(addresses(l.replyTo.isEmpty ? l.from : l.replyTo) + addresses(l.to))
+    let to = keep(replyAddresses(l) + addresses(l.to))
     let cc = keep(addresses(l.cc))
     return to.isEmpty ? (cc, []) : (to, cc)
 }
@@ -249,8 +251,9 @@ func replyAll(_ l: Letter, notMe: Set<String>) -> (to: [Address], cc: [Address])
 /// Reply: the sender, or Reply-To. To my own message, everyone it went to. When that leaves no one,
 /// as with a test mail between two of my own addresses, the sender after all.
 func replyOne(_ l: Letter, notMe: Set<String>) -> [Address] {
-    let from = addresses(l.replyTo.isEmpty ? l.from : l.replyTo).filter { !$0.email.isEmpty }
-    let mine = from.allSatisfy { notMe.contains($0.email.lowercased()) }
+    let from = replyAddresses(l)
+    guard !from.isEmpty else { return [] }
+    let mine = l.mine(notMe) && from.allSatisfy { notMe.contains($0.email.lowercased()) }
     var seen = notMe
     let out = (mine ? addresses(l.to) : from).filter { !$0.email.isEmpty && seen.insert($0.email.lowercased()).inserted }
     return out.isEmpty ? from : out

@@ -64,3 +64,15 @@ final class LetterTests: XCTestCase {
         XCTAssertEqual(suggest(people, "  "), [])
     }
 }
+
+extension LetterTests {
+    func testInvalidReplyToNeverRedirectsReplyToTheTeam() {
+        var l = Letter()
+        l.from = "lena@example.org"
+        l.to = "me@example.org, team@example.org"
+        l.replyTo = "Lena"
+        XCTAssertEqual(replyOne(l, notMe: ["me@example.org"]).map(\.email), ["lena@example.org"])
+        l.from = ""
+        XCTAssertTrue(replyOne(l, notMe: ["me@example.org"]).isEmpty)
+    }
+}

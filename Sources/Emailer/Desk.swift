@@ -95,7 +95,24 @@ final class Desk: ObservableObject {
     var pickedHere: String? { picked?.thread == current?.id ? picked?.letter : nil }
     private var gmail: Gmail?
     /// Z's history, one per view, so switching views keeps it. Searches share one, which a new search empties.
-    private var undos: [String: [(act: Act, label: String, items: [(c: Conversation, at: Int)])]] = [:]
+    private struct Change {
+        let id = UUID()
+        let act: Act
+        let label: String
+        let items: [(c: Conversation, at: Int)]
+    }
+    private var undos: [String: [Change]] = [:]
+    private var pending: [String: (number: Int, task: Task<Void, Never>)] = [:]
+
+    private func remember(_ change: Change, in view: String) {
+        var stack = undos[view] ?? []
+        stack.append(change)
+        while stack.count > 50 || stack.count > 1 && stack.reduce(0, { $0 + $1.items.count }) > 100 {
+            stack.removeFirst()
+        }
+        undos[view] = stack
+    }
+
     private var here: String { search == nil ? box.rawValue : "search" }
     /// The other views' rows, kept while you're elsewhere, and every thread read so far, so an unchanged one is never read twice.
     private var lists: [Box: [Conversation]] = [:]
@@ -689,7 +706,7 @@ final class Desk: ObservableObject {
     private func markRead() {
         guard let c = current, c.unread else { return }
         rows[sel].label("UNREAD", false)
-        write("Not marked read") { try await $0.modify(c.id, remove: ["UNREAD"]) }
+        write("Not marked read", threads: [c.id]) { try await $0.modify(c.id, remove: ["UNREAD"]) }
     }
 
     // MARK: Acting
@@ -701,7 +718,8 @@ final class Desk: ObservableObject {
         let i = index ?? sel
         guard rows.indices.contains(i), mode != .reply, a != .inbox || box != .inbox || search != nil else { return }
         let c = rows[i], label = boxLabel
-        undos[here, default: []].append((a, label, [(c, i)]))
+        let change = Change(act: a, label: label, items: [(c, i)])
+        remember(change, in: here)
         switch a {
         case .archive, .trash,
              .inbox where box != .starred && search == nil:
@@ -731,7 +749,7 @@ final class Desk: ObservableObject {
         case .inbox: "Not moved"
         }
         let own = search == nil && box.system == nil
-        write(failed, putBack: (c, i)) { g in
+        write(failed, threads: [c.id], rollback: change) { g in
             switch a {
             case .archive: try await g.modify(c.id, remove: [label, "UNREAD"])
             case .trash:
@@ -745,52 +763,35 @@ final class Desk: ObservableObject {
         // A thread opened on its own leaves nothing behind it. Z in the view still takes this back.
         if single, rows.isEmpty {
             if a == .trash || archives && box == .inbox { lists[box]?.removeAll { $0.id == c.id } }
-            if let u = undos["search"]?.popLast() { undos[box.rawValue, default: []].append(u) }
+            if let u = undos["search"]?.popLast() { remember(u, in: box.rawValue) }
             endSearch()
         }
     }
 
-    /// X leaves the mailing list the mail came from, on a second press, since nothing takes it back.
-    /// A list that offers one-click gets that. Others get a mail, or their web page opens.
     func unsubscribe() {
         guard mode != .reply, let c = current else { return }
         guard let l = target?.bulk == true ? target : c.letters.last(where: \.bulk),
-              let way = Unsubscribe(header: l.unsubscribe, post: l.unsubscribePost) else { return flash("This mail has no unsubscribe link") }
-        let name = senderName(l.from)
+              let way = Unsubscribe(header: l.unsubscribe) else { return flash("This mail has no unsubscribe link") }
+        let destination = switch way {
+        case .mail(let m): "review mail to \(m.to)"
+        case .web(let u): "open \(u.host ?? u.absoluteString)"
+        }
         guard let w = leaving, w.letter == l.id, Date() < w.until else {
             leaving = (l.id, Date().addingTimeInterval(3))
-            return flash("Press X again to unsubscribe from \(name)")
+            return flash("Press X again to \(destination)")
         }
         leaving = nil
-        if demo { return flash("Unsubscribed from \(name)") }
+        if demo { return flash(destination) }
         switch way {
         case .web(let u):
             NSWorkspace.shared.open(u)
             flash("Finish in the browser")
-        case .post(let u):
-            Task {
-                do {
-                    try await Unsubscribe.click(u)
-                    flash("Unsubscribed from \(name)")
-                } catch {
-                    NSWorkspace.shared.open(u)
-                    flash("One click didn't work. Finish in the browser.")
-                }
-            }
         case .mail(let m):
-            guard let gmail else { return }
-            let raw = Outgoing.mime(to: addresses(m.to).filter { !$0.email.isEmpty }, cc: [], from: replyFrom(l, aliases: aliases, account: email),
-                                    subject: m.subject.isEmpty ? "unsubscribe" : m.subject, body: m.body.isEmpty ? "unsubscribe" : m.body, signOff: [])
-            sending += 1
-            Task {
-                defer { sending -= 1 }
-                do {
-                    try await gmail.send(raw, thread: nil)
-                    flash("Asked \(name) to unsubscribe you")
-                } catch {
-                    flash("Not unsubscribed. \(firstLine(Self.describe(error)))")
-                }
-            }
+            guard compose == nil else { return flash("Finish your open draft first") }
+            write(to: m)
+            compose?.from = replyFrom(l, aliases: aliases, account: email)
+            compose?.signOff = []
+            compose?.footer = []
         }
     }
 
@@ -798,11 +799,11 @@ final class Desk: ObservableObject {
     func trashAll() {
         guard !archives, mode == .list, !rows.isEmpty else { return }
         let items = rows.enumerated().map { ($0.element, $0.offset) }
-        undos[here, default: []].append((.trash, boxLabel, items))
+        remember(Change(act: .trash, label: boxLabel, items: items), in: here)
         rows = []
         sel = 0
         flash("Trashed all \(items.count). Z undoes it.")
-        write("Not all trashed") { g in
+        write("Not all trashed", threads: items.map { $0.0.id }) { g in
             for (c, _) in items {
                 try await g.modify(c.id, remove: ["UNREAD"])
                 try await g.trash(c.id)
@@ -810,16 +811,16 @@ final class Desk: ObservableObject {
         }
     }
 
-    /// Z puts back the last action in this view, as far back as this session goes.
+    /// Z puts back the last action in this view, up to the history limit.
     func undo() {
         guard mode != .reply else { return }
         guard let u = undos[here]?.popLast() else { return flash("Nothing to undo") }
-        let (a, label, items) = u
+        let (a, label, items) = (u.act, u.label, u.items)
         for (c, i) in items { put(c, at: i) }
         if let first = items.first { sel = rows.firstIndex { $0.id == first.c.id } ?? sel }
         flash("Undone")
         let own = search == nil && box.system == nil
-        write("Not undone") { g in
+        write("Not undone", threads: items.map { $0.c.id }) { g in
             for (c, _) in items {
                 // A search result may never have been in the inbox, so only what it had goes back.
                 let had = c.letters.contains { $0.labels.contains(label) }
@@ -831,7 +832,12 @@ final class Desk: ObservableObject {
                     if !back.isEmpty { try await g.modify(c.id, add: back) }
                 case .star: try await g.modify(c.id, add: c.starred ? ["STARRED"] : [], remove: c.starred ? [] : ["STARRED"])
                 case .unread: if !c.unread { try await g.modify(c.id, remove: ["UNREAD"]) }
-                case .inbox: try await g.modify(c.id, add: own ? [label] : [], remove: ["INBOX"])
+                case .inbox:
+                    let hadInbox = c.letters.contains { $0.labels.contains("INBOX") }
+                    let restore = own && had ? [label] : []
+                    if !hadInbox || !restore.isEmpty {
+                        try await g.modify(c.id, add: restore, remove: hadInbox ? [] : ["INBOX"])
+                    }
                 }
             }
         }
@@ -848,23 +854,42 @@ final class Desk: ObservableObject {
         }
     }
 
-    /// Runs one change on Gmail. On failure it puts `putBack` where it was, says `failed`, and reads the inbox again.
-    private func write(_ failed: String, putBack: (Conversation, Int)? = nil, _ call: @escaping @Sendable (Gmail) async throws -> Void) {
+    // Each thread waits for its previous write, including both steps of Trash.
+
+    private func write(_ failed: String, threads: [String], rollback: Change? = nil,
+                       _ call: @escaping @Sendable (Gmail) async throws -> Void) {
         writes += 1
         guard let gmail else { return }
+        let number = writes, origin = box, query = search
+        let previous = threads.compactMap { pending[$0]?.task }
         writing += 1
-        Task {
-            defer { writing -= 1 }
+        let task = Task {
+            defer {
+                writing -= 1
+                for id in threads where pending[id]?.number == number { pending[id] = nil }
+            }
+            for prior in previous { await prior.value }
+            guard self.gmail === gmail else { return }
             do {
                 try await call(gmail)
             } catch Fail.auth {
                 signOut()
             } catch {
-                if let p = putBack { put(p.0, at: p.1) }
+                if let rollback {
+                    for key in Array(undos.keys) { undos[key]?.removeAll { $0.id == rollback.id } }
+                    if origin == box && query == search {
+                        for (c, i) in rollback.items { put(c, at: i) }
+                    } else if query == nil {
+                        lists[origin] = nil
+                        listed.remove(origin)
+                        checked.remove(origin)
+                    }
+                }
                 flash("\(failed). \(firstLine(Self.describe(error)))")
                 retry()
             }
         }
+        for id in threads { pending[id] = (number, task) }
     }
 
     // MARK: Replying
@@ -1032,9 +1057,11 @@ final class Desk: ObservableObject {
         return refused == before
     }
 
-    /// Optimistic: the draft goes at once and comes back, with the reason, only if Gmail refuses it.
-    /// The thread stays in the inbox.
+    var attaching: Bool { (compose?.loadingFiles ?? 0) + (reply?.loadingFiles ?? 0) > 0 }
+
     func send(_ d: Draft) {
+        guard d.loadingFiles == 0 else { return }
+        guard gmail != nil || demo else { d.error = "Sign in before sending"; return }
         let to = addresses(d.to)
         let cc = addresses(d.cc)
         let bcc = addresses(d.bcc)
@@ -1043,9 +1070,11 @@ final class Desk: ObservableObject {
         let copy = d.copy()
         let fresh = d === compose
         if fresh { compose = nil } else { reply = nil; mode = current == nil ? .list : .read }
-        func mime(_ files: [Attachment]) -> String {
-            Outgoing.mime(to: to, cc: cc, bcc: bcc, from: copy.from, subject: copy.subject, body: copy.body, signOff: copy.signOff, footer: copy.footer,
-                          quote: copy.quote, files: files, inReplyTo: copy.parent?.messageID ?? "", references: copy.parent?.references ?? "")
+        let mime: @Sendable ([Attachment]) -> String = {
+            [from = copy.from, subject = copy.subject, body = copy.body, signOff = copy.signOff,
+             footer = copy.footer, quote = copy.quote, parent = copy.parent] files in
+            Outgoing.mime(to: to, cc: cc, bcc: bcc, from: from, subject: subject, body: body, signOff: signOff, footer: footer,
+                          quote: quote, files: files, inReplyTo: parent?.messageID ?? "", references: parent?.references ?? "")
         }
         if demo { return print(mime(copy.files)) }
         keep(copy, sending: true)
@@ -1058,7 +1087,9 @@ final class Desk: ObservableObject {
                 // A forward's files come from Gmail first.
                 var files = copy.files
                 for i in files.indices where files[i].data == nil { files[i].data = try await gmail.file(files[i]) }
-                try await gmail.send(mime(files), thread: copy.parent?.thread)
+                guard Self.remaining(files) >= 0 else { throw Fail.other("Gmail takes 25 MB in all") }
+                let raw = await Task.detached(priority: .userInitiated) { [files] in mime(files) }.value
+                try await gmail.send(raw, thread: copy.parent?.thread)
                 store.remove(copy)
                 refresh()
             } catch {
@@ -1074,13 +1105,44 @@ final class Desk: ObservableObject {
 
     // MARK: Files
 
-    /// Files dropped on a draft or picked with ⌘⇧A. Gmail takes 25 MB in all.
+    private static func remaining(_ files: [Attachment]) -> Int {
+        files.reduce(25_000_000) { $0 - ($1.data?.count ?? 0) }
+    }
+
+    // Bound the read even if the file grows after the size check.
+
+    nonisolated static func readAttachment(_ url: URL, limit: Int) throws -> Attachment {
+        let info = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+        guard info.isRegularFile == true else { throw Fail.other("Choose a regular file") }
+        let large = Fail.other("Gmail takes 25 MB in all")
+        guard let size = info.fileSize, size <= limit else { throw large }
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        var data = Data()
+        while let chunk = try file.read(upToCount: min(1_048_576, limit - data.count + 1)), !chunk.isEmpty {
+            guard chunk.count <= limit - data.count else { throw large }
+            data.append(chunk)
+        }
+        let type = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        return Attachment(name: url.lastPathComponent, type: type, data: data)
+    }
+
     func attach(_ urls: [URL], to d: Draft) {
-        for u in urls {
-            guard let data = try? Data(contentsOf: u) else { d.error = "Can't read \(u.lastPathComponent)"; continue }
-            guard d.files.reduce(data.count, { $0 + ($1.data?.count ?? 0) }) <= 25_000_000 else { d.error = "Gmail takes 25 MB in all"; return }
-            let type = UTType(filenameExtension: u.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-            d.files.append(Attachment(name: u.lastPathComponent, type: type, data: data))
+        d.loadingFiles += 1
+        Task {
+            defer { d.loadingFiles -= 1 }
+            for url in urls {
+                let limit = Self.remaining(d.files)
+                do {
+                    let file = try await Task.detached(priority: .userInitiated) {
+                        try Self.readAttachment(url, limit: limit)
+                    }.value
+                    guard (file.data?.count ?? 0) <= Self.remaining(d.files) else { throw Fail.other("Gmail takes 25 MB in all") }
+                    d.files.append(file)
+                } catch {
+                    d.error = "Couldn't attach \(url.lastPathComponent). \(firstLine(Self.describe(error)))"
+                }
+            }
         }
     }
 

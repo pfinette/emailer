@@ -26,32 +26,22 @@ struct Mailto: Equatable {
 
 /// How to leave a mailing list. One click comes first, then a mail, then the list's web page.
 enum Unsubscribe: Equatable {
-    case post(URL), mail(Mailto), web(URL)
+    case mail(Mailto), web(URL)
 
-    /// `header` is List-Unsubscribe, with each link in angle brackets. `post` is List-Unsubscribe-Post, which
-    /// allows a one-click POST (RFC 8058).
-    init?(header: String, post: String) {
+    // Gmail's parsed headers don't establish DKIM coverage. Let the user review the request.
+
+    init?(header: String) {
         let urls = header.matches(of: /<([^>]*)>/).compactMap { URL(string: $0.output.1.filter { !$0.isWhitespace }) }
-        let web = urls.first { $0.scheme?.lowercased() == "https" }
-        if let web, post.lowercased().filter({ !$0.isWhitespace }).contains("list-unsubscribe=one-click") {
-            self = .post(web)
-        } else if let m = urls.lazy.compactMap(Mailto.init).first(where: { !addresses($0.to).allSatisfy(\.email.isEmpty) }) {
+        if var m = urls.lazy.compactMap(Mailto.init).first(where: { !addresses($0.to).allSatisfy(\.email.isEmpty) }) {
+            m.cc = ""
+            m.bcc = ""
+            if m.subject.isEmpty { m.subject = "unsubscribe" }
+            if m.body.isEmpty { m.body = "unsubscribe" }
             self = .mail(m)
-        } else if let web = web ?? urls.first(where: { $0.scheme?.lowercased() == "http" }) {
+        } else if let web = urls.first(where: { $0.scheme?.lowercased() == "https" && $0.host != nil }) {
             self = .web(web)
         } else {
             return nil
         }
-    }
-
-    /// The one-click request. It carries no cookies and says nothing but the fixed form field.
-    static func click(_ url: URL) async throws {
-        var req = URLRequest(url: url, timeoutInterval: 20)
-        req.httpMethod = "POST"
-        req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        req.httpBody = Data("List-Unsubscribe=One-Click".utf8)
-        let (_, resp) = try await URLSession(configuration: .ephemeral).data(for: req)
-        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(code) else { throw URLError(.badServerResponse) }
     }
 }

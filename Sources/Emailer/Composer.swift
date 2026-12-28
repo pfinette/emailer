@@ -21,6 +21,7 @@ final class Draft: ObservableObject {
     /// ⌘⇧C or ⌘⇧B asks the composer to open that line.
     @Published var ask: Composer.Field?
     @Published var files: [Attachment] = [] { didSet { filesChanged = true } }
+    @Published var loadingFiles = 0
     /// True until the files are on disk as they are now.
     var filesChanged = true
     @Published var subject = ""
@@ -53,7 +54,7 @@ final class Draft: ObservableObject {
     var blank: Bool {
         let fresh = parent == nil || quote?.forward == true
         let typed = fresh ? to + cc + bcc + (quote == nil ? subject : "") + body : bcc + body
-        return typed.allSatisfy(\.isWhitespace) && files.allSatisfy { $0.data == nil }
+        return loadingFiles == 0 && typed.allSatisfy(\.isWhitespace) && files.allSatisfy { $0.data == nil }
     }
 
     /// True when the draft can go: nothing typed, or a second esc within three seconds.
@@ -76,6 +77,7 @@ final class Draft: ObservableObject {
         cc = o.cc
         bcc = o.bcc
         files = o.files
+        filesChanged = o.filesChanged
         subject = o.subject
         body = o.body
         parent = o.parent
@@ -128,7 +130,7 @@ struct Composer: View {
                         TextField("", text: $d.subject).focused($focus, equals: .subject).accessibilityLabel("Subject")
                     }
                 }
-                if !d.files.isEmpty { Files(d: d) }
+                if !d.files.isEmpty || d.loadingFiles > 0 { Files(d: d) }
             }
             .padding(.horizontal, inset)
             .padding(.top, 10)
@@ -202,6 +204,7 @@ private struct Files: View {
         HStack(alignment: .top, spacing: 0) {
             Text("Files").font(Theme.sans(13)).foregroundStyle(Theme.soft).frame(width: 64, height: 32, alignment: .leading)
             VStack(alignment: .leading, spacing: 0) {
+                if d.loadingFiles > 0 { Text("Attaching…").foregroundStyle(Theme.soft) }
                 ForEach(Array(d.files.enumerated()), id: \.offset) { i, f in
                     HStack(spacing: 6) {
                         Text(f.name).foregroundStyle(Theme.ink).truncationMode(.middle)

@@ -599,7 +599,7 @@ private struct Footer: View {
     }
 
     private var unsubscribe: some View {
-        Hint(key: "X", label: "Unsubscribe") { d.unsubscribe() }.help("Press twice to leave this mailing list")
+        Hint(key: "X", label: "Unsubscribe") { d.unsubscribe() }.help("Press twice to review an unsubscribe request")
     }
 }
 

@@ -7,6 +7,7 @@ final class FakeGmail: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var threads: [String: [String]] = [:]
     nonisolated(unsafe) static var refuse = false
     nonisolated(unsafe) static var sent = 0
+    nonisolated(unsafe) static var changes: [String] = []
     nonisolated(unsafe) static var listed: [String] = []
     nonisolated(unsafe) static var delay = 0.02
 
@@ -29,6 +30,9 @@ final class FakeGmail: URLProtocol, @unchecked Sendable {
             let label = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "labelIds" }?.value ?? ""
             Self.listed.append(label)
             json = #"{"threads":[\#(Self.threads[label, default: []].map { #"{"id":"\#($0)","historyId":"1"}"# }.joined(separator: ","))]}"#
+        } else if request.httpMethod == "POST" {
+            Self.changes.append(url.lastPathComponent)
+            if Self.refuse { code = 400 }
         } else if path.contains("/threads/") {
             let id = url.lastPathComponent
             json = Self.threads.values.contains { $0.contains(id) }
@@ -37,8 +41,8 @@ final class FakeGmail: URLProtocol, @unchecked Sendable {
             if json == "{}" { code = 404 }
         }
         let resp = HTTPURLResponse(url: url, statusCode: code, httpVersion: nil, headerFields: nil)!
-        nonisolated(unsafe) let me = self
-        DispatchQueue.global().asyncAfter(deadline: .now() + Self.delay) {
+        let me = self
+        DispatchQueue.global().asyncAfter(deadline: .now() + Self.delay) { [json] in
             me.client?.urlProtocol(me, didReceive: resp, cacheStoragePolicy: .notAllowed)
             me.client?.urlProtocol(me, didLoad: Data(json.utf8))
             me.client?.urlProtocolDidFinishLoading(me)
@@ -57,6 +61,7 @@ final class DeskTests: XCTestCase {
         FakeGmail.threads = [:]
         FakeGmail.refuse = false
         FakeGmail.sent = 0
+        FakeGmail.changes = []
         FakeGmail.listed = []
         FakeGmail.delay = 0.02
         dir = FileManager.default.temporaryDirectory.appending(path: "emailer-test-\(UUID().uuidString)")
@@ -185,5 +190,72 @@ final class DeskTests: XCTestCase {
         try await wait("the words are open") { d.compose != nil }
         XCTAssertEqual(d.compose?.body, "Half a tho")
         XCTAssertNil(d.search)
+    }
+    func testImmediateUndoWaitsForTrash() async throws {
+        FakeGmail.threads = ["INBOX": ["a"]]
+        let d = desk()
+        try await wait("inbox") { d.loaded }
+        d.act(.trash)
+        d.undo()
+        _ = await d.settle()
+        XCTAssertEqual(FakeGmail.changes, ["modify", "trash", "untrash", "modify"])
+        XCTAssertEqual(d.current?.id, "a")
+    }
+
+    func testUndoMovePreservesInboxMembership() async throws {
+        FakeGmail.threads = ["INBOX": ["a"], "STARRED": ["a"]]
+        let d = desk()
+        d.go(.starred)
+        try await wait("starred") { d.loaded }
+        d.act(.inbox)
+        d.undo()
+        _ = await d.settle()
+        XCTAssertEqual(FakeGmail.changes, ["modify"])
+        XCTAssertTrue(d.current?.letters.first?.labels.contains("INBOX") == true)
+    }
+
+    func testRefusalDoesNotInsertIntoAnotherView() async throws {
+        FakeGmail.threads = ["INBOX": ["a"]]
+        let d = desk()
+        try await wait("inbox") { d.loaded }
+        FakeGmail.refuse = true
+        d.act(.archive)
+        d.go(.starred)
+        _ = await d.settle()
+        XCTAssertTrue(d.rows.isEmpty)
+        d.go(.inbox)
+        d.undo()
+        XCTAssertEqual(d.notice, "Nothing to undo")
+    }
+
+    func testAttachmentCannotBeOmittedByImmediateSend() async throws {
+        let d = desk()
+        try await wait("inbox") { d.loaded }
+        d.newMail()
+        let draft = try XCTUnwrap(d.compose)
+        draft.to = "lena@example.org"
+        let data = Data([1, 2, 3])
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appending(path: "example.txt")
+        try data.write(to: file)
+        XCTAssertThrowsError(try Desk.readAttachment(file, limit: 2))
+        d.attach([file], to: draft)
+        d.send(draft)
+        XCTAssertTrue(d.compose === draft)
+        try await wait("attached") { !d.attaching }
+        XCTAssertEqual(draft.files.first?.data, data)
+        XCTAssertEqual(FakeGmail.sent, 0)
+    }
+    func testOnlyLatestFiftyActionsRemainUndoable() async throws {
+        FakeGmail.threads = ["INBOX": ["a"]]
+        let d = desk()
+        try await wait("inbox") { d.loaded }
+        for _ in 0..<51 { d.act(.star) }
+        for _ in 0..<50 { d.undo() }
+        XCTAssertTrue(d.current?.starred == true)
+        d.undo()
+        XCTAssertEqual(d.notice, "Nothing to undo")
+        _ = await d.settle()
+        XCTAssertEqual(FakeGmail.changes.count, 101)
     }
 }

@@ -83,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     /// Open drafts go to disk, and a quit waits for mail on its way to Gmail. A refused mail calls the quit off and shows.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if desk.attaching { desk.flash("Wait for attachments before quitting"); return .terminateCancel }
         desk.keepDrafts()
         guard desk.busy else { return .terminateNow }
         Task {
