@@ -3,7 +3,7 @@ import SwiftUI
 import WebKit
 
 // One thing at a time: the inbox as a list, or one thread full width with the
-// newest mail on top. A reply opens to the left of the thread it answers, or above it in a
+// newest mail on top. A reply opens to the right of the thread it answers, or above it in a
 // narrow window.
 
 struct RootView: View {
@@ -14,16 +14,6 @@ struct RootView: View {
             let reply = d.mode == .reply ? d.reply : nil
             let beside = reply != nil && g.size.width >= Beside.least
             HStack(spacing: 0) {
-                if beside, let reply {
-                    VStack(spacing: 0) {
-                        Composer(c: d, d: reply, isReply: true)
-                        ComposerBar(c: d, d: reply, isReply: true)
-                    }
-                    // To sits level with the subject.
-                    .padding(.top, 34)
-                    .frame(width: Beside.reply)
-                    .background(Theme.sheet)
-                }
                 VStack(spacing: 0) {
                     Alerts(d: d).frame(height: 28).padding(.bottom, 10)
                     Screen(d: d, beside: beside).frame(maxHeight: .infinity)
@@ -34,6 +24,16 @@ struct RootView: View {
                     } else {
                         Footer(d: d)
                     }
+                }
+                if beside, let reply {
+                    VStack(spacing: 0) {
+                        Composer(c: d, d: reply, isReply: true)
+                        ComposerBar(c: d, d: reply, isReply: true)
+                    }
+                    // To sits level with the subject.
+                    .padding(.top, 34)
+                    .frame(width: Beside.reply)
+                    .background(Theme.sheet)
                 }
             }
         }
