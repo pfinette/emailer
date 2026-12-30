@@ -281,7 +281,7 @@ private struct MailBody: NSViewRepresentable {
 }
 
 /// Bold and italic show as you type, with their marks left in place.
-private final class Styler: NSObject, NSTextStorageDelegate {
+final class Styler: NSObject, NSTextStorageDelegate {
     private static let bold = try! NSRegularExpression(pattern: #"\*\*[^*\n]+?\*\*"#)
     private static let italic = try! NSRegularExpression(pattern: #"(?<![*\w])\*[^*\s][^*\n]*?\*(?![*\w])"#)
     static var regular: NSFont { NSFont(name: "Akkurat-Regular", size: 15) ?? .systemFont(ofSize: 15) }
@@ -295,17 +295,19 @@ private final class Styler: NSObject, NSTextStorageDelegate {
         return [.font: regular, .foregroundColor: NSColor(Theme.ink), .paragraphStyle: p]
     }
 
-    /// The whole text each time. A mail body is short, so this stays well under a millisecond.
+    private let slanted = NSFontManager.shared.convert(regular, toHaveTrait: .italicFontMask)
+    private let heavy = NSFontManager.shared.convert(regular, toHaveTrait: .boldFontMask)
+
     func textStorage(_ s: NSTextStorage, didProcessEditing mask: NSTextStorageEditActions, range: NSRange, changeInLength delta: Int) {
         guard mask.contains(.editedCharacters) else { return }
-        let all = NSRange(location: 0, length: s.length)
-        s.addAttributes(Self.base, range: all)
-        for (marks, trait) in [(Self.italic, NSFontTraitMask.italicFontMask), (Self.bold, .boldFontMask)] {
-            let font = NSFontManager.shared.convert(Self.regular, toHaveTrait: trait)
-            for m in marks.matches(in: s.string, range: all) { s.addAttribute(.font, value: font, range: m.range) }
+        let text = s.string
+        let area = (text as NSString).stylingRange(around: range)
+        s.addAttributes(Self.base, range: area)
+        for (marks, font) in [(Self.italic, slanted), (Self.bold, heavy)] {
+            for m in marks.matches(in: text, range: area) { s.addAttribute(.font, value: font, range: m.range) }
         }
         // Resetting the font drops the fallback fonts AppKit chose, so emoji vanish until it picks them again.
-        s.fixAttributes(in: all)
+        s.fixAttributes(in: area)
     }
 }
 
