@@ -225,42 +225,6 @@ final class EmailerTests: XCTestCase {
         XCTAssertEqual(safeName("agenda.pdf"), "agenda.pdf")
     }
 
-    private func enter(_ s: String) -> String? {
-        let caret = (s as NSString).range(of: "|").location
-        let text = (s as NSString).replacingCharacters(in: NSRange(location: caret, length: 1), with: "")
-        return ListEdit.newline(in: text, at: caret).map(applied(text))
-    }
-
-    private func tab(_ s: String, outdent: Bool = false) -> String? {
-        let caret = (s as NSString).range(of: "|").location
-        let text = (s as NSString).replacingCharacters(in: NSRange(location: caret, length: 1), with: "")
-        return ListEdit.indent(in: text, at: caret, outdent: outdent).map(applied(text))
-    }
-
-    private func applied(_ text: String) -> (ListEdit.Edit) -> String {
-        { e in
-            let out = (text as NSString).replacingCharacters(in: e.range, with: e.text) as NSString
-            return out.replacingCharacters(in: NSRange(location: e.caret, length: 0), with: "|")
-        }
-    }
-
-    func testReturnContinuesAndEndsLists() {
-        XCTAssertEqual(enter("- milk|"), "- milk\n- |")
-        XCTAssertEqual(enter("  9) ninth|"), "  9) ninth\n  10) |")
-        XCTAssertEqual(enter("- milk| and eggs"), "- milk\n- | and eggs")
-        XCTAssertEqual(enter("- milk\n  - |\nafter"), "- milk\n|\nafter")
-        XCTAssertNil(enter("plain|"))
-        XCTAssertNil(enter("|- at the start"))
-        XCTAssertNil(enter("---|"))
-    }
-
-    func testTabNestsListItems() {
-        XCTAssertEqual(tab("- mi|lk"), "  - mi|lk")
-        XCTAssertEqual(tab("  - mi|lk", outdent: true), "- mi|lk")
-        XCTAssertNil(tab("plain|"))
-        XCTAssertNil(tab("- milk|", outdent: true))
-    }
-
     func testMailWithOnlyAFileSaysSo() {
         XCTAssertTrue(Page.blank("<html><body><div dir=ltr><br></div>&nbsp;</body></html>"))
         XCTAssertFalse(Page.blank("<div><img src=cid:x></div>"))
@@ -317,43 +281,6 @@ final class EmailerTests: XCTestCase {
         XCTAssertFalse(Desk.matches("Forward", "r"))
         XCTAssertTrue(Desk.matches("Go to spammy", "spam"))
         XCTAssertTrue(Desk.matches("Mark unread", ""))
-    }
-
-    @MainActor func testCaretLiesUnderTheNextLetter() {
-        let tv = NSTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 30))
-        let font = NSFont.systemFont(ofSize: 15)
-        tv.font = font
-        tv.string = "This"
-        let lm = tv.layoutManager!, tc = tv.textContainer!
-        let f = Caret.frame(lm, tc, font, at: 4, origin: tv.textContainerOrigin)
-        let glyphs = lm.boundingRect(forGlyphRange: NSRange(location: 0, length: 4), in: tc)
-        let baseline = tv.textContainerOrigin.y + lm.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil).minY + lm.defaultBaselineOffset(for: font)
-        XCTAssertEqual(f.minY, baseline + 1, accuracy: 0.5)
-        XCTAssertEqual(f.height, Caret.Bar.thickness)
-        XCTAssertGreaterThan(f.width, 5)
-        XCTAssertEqual(f.minX, tv.textContainerOrigin.x + glyphs.maxX, accuracy: 1)
-        XCTAssertEqual(Caret.frame(lm, tc, font, at: 0, origin: .zero).minX, tc.lineFragmentPadding, accuracy: 1)
-    }
-
-    @MainActor func testBodyCaretLiesUnderTheBaseline() {
-        let tv = NSTextView(usingTextLayoutManager: true)
-        tv.frame = NSRect(x: 0, y: 0, width: 300, height: 100)
-        let font = NSFont.systemFont(ofSize: 15)
-        let para = NSMutableParagraphStyle()
-        para.lineSpacing = 6
-        tv.textStorage?.setAttributedString(NSAttributedString(string: "This\nthat", attributes: [.font: font, .paragraphStyle: para]))
-        tv.setSelectedRange(NSRange(location: 7, length: 0))
-        let tlm = tv.textLayoutManager!
-        tlm.ensureLayout(for: tlm.documentRange)
-        var line: NSTextLineFragment?, top: CGFloat = 0
-        tlm.enumerateTextLayoutFragments(from: tlm.documentRange.location) { frag in
-            top = frag.layoutFragmentFrame.minY
-            line = frag.textLineFragments.first
-            return frag.rangeInElement.location.compare(tlm.documentRange.location) == .orderedSame
-        }
-        let baseline = tv.textContainerOrigin.y + top + line!.typographicBounds.minY + line!.glyphOrigin.y
-        let f = Caret.bodyFrame(tv, font)!
-        XCTAssertEqual(f.minY, baseline + 1, accuracy: 1)
     }
 
     func testPickedMailIsMarkedAndOpen() {

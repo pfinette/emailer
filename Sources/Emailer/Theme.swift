@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TextKit
 
 // hardware-ui quiet form, after Dodo. One typeface, warm greys, and space instead of lines.
 // Light blue marks Send, the selected thread and the cursor, and nothing else.
@@ -8,9 +9,8 @@ enum Theme {
     static let bodyNS = dynNS(0xF3F3F1, 0x2E2E2C)
     static let body = Color(nsColor: bodyNS)
     static let ink = dyn(0x222220, 0xDEDDD7)
-    /// The cursor, a blue deep enough to see on the white field.
-    static let caretNS = dynNS(0x2A8AD4, 0x6CBEF4)
-    static let caret = Color(nsColor: caretNS)
+    /// The paper plane's blue.
+    static let plane = dyn(0x2A8AD4, 0x6CBEF4)
     static let soft = dyn(0x62625E, 0xA6A59E)
     /// The selected mail.
     static let sel = dyn(0xE7E7E3, 0x393936)
@@ -166,15 +166,10 @@ struct QuietScroller: NSViewRepresentable {
 
     private final class Finder: NSView {
         override func viewDidMoveToWindow() {
-            guard let scroll = enclosingScrollView, !(scroll.verticalScroller is Scroller) else { return }
-            scroll.verticalScroller = Scroller()
+            guard let scroll = enclosingScrollView, !(scroll.verticalScroller is TextKit.QuietScroller) else { return }
+            scroll.verticalScroller = TextKit.QuietScroller()
             scroll.verticalScroller?.alphaValue = 0.5
         }
-    }
-
-    private final class Scroller: NSScroller {
-        override class var isCompatibleWithOverlayScrollers: Bool { true }
-        override func drawKnobSlot(in slotRect: NSRect, highlight flag: Bool) {}
     }
 }
 

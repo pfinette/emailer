@@ -141,13 +141,16 @@ enum Outgoing {
         !name.isEmpty && name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
     }
 
+    /// Indent, then `-`, `*`, `+`, `1.` or `1)`, and the space after.
+    private static let item = try! NSRegularExpression(pattern: #"^([ \t]*)(?:([-*+])|(\d{1,9})([.)]))[ \t]+"#)
+
     /// One div per line, as Gmail writes its own mail. "- " and "1. " lines become lists, nested by
     /// two spaces of indent, as the composer's Tab makes them.
     static func html(_ body: String, _ signOff: [String]) -> String {
         var out = ""
         var open: [String] = []
         for line in signed(body, signOff) {
-            guard let m = ListEdit.item.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) else {
+            guard let m = item.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) else {
                 while let tag = open.popLast() { out += "</\(tag)>" }
                 out += line.allSatisfy(\.isWhitespace) ? "<div><br></div>" : "<div>\(inline(line))</div>"
                 continue
@@ -248,80 +251,5 @@ enum Outgoing {
                 + "Content-Transfer-Encoding: base64\r\n\r\n" + (f.data ?? Data()).base64EncodedString(options: .lineLength76Characters) + "\r\n"
         }
         return out + "--\(mix)--\r\n"
-    }
-}
-
-/// ⌘B, ⌘I and ⌘K in the composer.
-enum Mark {
-    case bold, italic, link
-
-    var marks: (open: String, close: String) {
-        switch self {
-        case .bold: ("**", "**")
-        case .italic: ("*", "*")
-        case .link: ("[", "]()")
-        }
-    }
-
-    /// Wraps the characters lo..<hi. Bold and italic keep the same text selected, or put an empty
-    /// selection between the marks. A link leaves the caret between its parentheses, ready for the URL.
-    /// Offsets count UTF-16 units, as NSTextView's ranges do.
-    func apply(_ s: String, _ lo: Int, _ hi: Int) -> (text: String, lo: Int, hi: Int) {
-        let (open, close) = marks
-        let ns = s as NSString, r = NSRange(location: lo, length: hi - lo)
-        let text = ns.replacingCharacters(in: r, with: open + ns.substring(with: r) + close)
-        let o = (open as NSString).length
-        if self == .link {
-            let caret = hi + o + 2
-            return (text, caret, caret)
-        }
-        return (text, lo + o, hi + o)
-    }
-}
-
-/// Return and Tab on list lines, from nv. Plain text in, one replacement out, so it tests without a view.
-enum ListEdit {
-    struct Edit: Equatable {
-        let range: NSRange
-        let text: String
-        let caret: Int
-    }
-
-    /// Indent, then `-`, `*`, `+`, `1.` or `1)`, and the space after.
-    static let item = try! NSRegularExpression(pattern: #"^([ \t]*)(?:([-*+])|(\d{1,9})([.)]))[ \t]+"#)
-
-    /// Return at `caret`. Continues the list, splitting the line at the caret, or clears an item
-    /// that has no text. Nil means a plain newline.
-    static func newline(in text: String, at caret: Int) -> Edit? {
-        let (line, s) = line(in: text, at: caret)
-        guard let m = item.firstMatch(in: s as String, range: NSRange(location: 0, length: s.length)) else { return nil }
-        let number = m.range(at: 3).location == NSNotFound ? nil : Int(s.substring(with: m.range(at: 3)))
-        let marker = number.map { "\($0 + 1)" + s.substring(with: m.range(at: 4)) } ?? s.substring(with: m.range(at: 2))
-        let next = s.substring(with: m.range(at: 1)) + marker + " "
-        // On the indent or the marker, Return is a plain newline.
-        guard caret >= line.location + m.range.length else { return nil }
-        if s.substring(from: m.range.length).trimmingCharacters(in: .whitespaces).isEmpty {
-            return Edit(range: line, text: "", caret: line.location)
-        }
-        return Edit(range: NSRange(location: caret, length: 0), text: "\n" + next, caret: caret + 1 + (next as NSString).length)
-    }
-
-    /// Tab or ⇧Tab anywhere on a list item shifts the line by two spaces. Nil leaves the key to AppKit.
-    static func indent(in text: String, at caret: Int, outdent: Bool) -> Edit? {
-        let (line, s) = line(in: text, at: caret)
-        guard item.firstMatch(in: s as String, range: NSRange(location: 0, length: s.length)) != nil else { return nil }
-        guard outdent else { return Edit(range: NSRange(location: line.location, length: 0), text: "  ", caret: caret + 2) }
-        let lead = s.hasPrefix("\t") ? 1 : (s.hasPrefix("  ") ? 2 : (s.hasPrefix(" ") ? 1 : 0))
-        guard lead > 0 else { return nil }
-        return Edit(range: NSRange(location: line.location, length: lead), text: "", caret: max(line.location, caret - lead))
-    }
-
-    /// The line holding `i`, without its line break.
-    private static func line(in text: String, at i: Int) -> (NSRange, NSString) {
-        let ns = text as NSString
-        var start = 0, end = 0
-        ns.getLineStart(&start, end: nil, contentsEnd: &end, for: NSRange(location: i, length: 0))
-        let r = NSRange(location: start, length: end - start)
-        return (r, ns.substring(with: r) as NSString)
     }
 }

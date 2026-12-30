@@ -286,7 +286,7 @@ private struct PlaneMark: View {
 
     var body: some View {
         ZStack {
-            if let t = Self.tint { Image(nsImage: t).renderingMode(.template).resizable().foregroundStyle(Theme.caret) }
+            if let t = Self.tint { Image(nsImage: t).renderingMode(.template).resizable().foregroundStyle(Theme.plane) }
             if let i = Self.ink { Image(nsImage: i).renderingMode(.template).resizable().foregroundStyle(Theme.ink) }
         }
         .accessibilityHidden(true)

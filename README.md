@@ -103,4 +103,4 @@ The window is set in Akkurat when it's installed, as in the screenshots. Akkurat
 
 ## License
 
-MIT. No dependencies beyond Apple's frameworks. The icon is the Phosphor `paper-plane-tilt` glyph (MIT).
+MIT. No dependencies beyond Apple's frameworks and [TextKit](https://github.com/pfinette/textkit), the text editor my Mac apps share (MIT). The icon is the Phosphor `paper-plane-tilt` glyph (MIT).

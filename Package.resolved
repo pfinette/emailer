@@ -1,0 +1,15 @@
+{
+  "originHash" : "78f14ed65a5c95665e796e9fe975572868f71f6af419449e1d1327790e1f43fe",
+  "pins" : [
+    {
+      "identity" : "textkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/pfinette/textkit",
+      "state" : {
+        "revision" : "cb5b306e09595b6de08233a0bd6bd9034dd4fc97",
+        "version" : "2026.12.30"
+      }
+    }
+  ],
+  "version" : 3
+}

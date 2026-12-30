@@ -1,4 +1,5 @@
 import SwiftUI
+import TextKit
 
 // The reply box, inline above the thread. The body is markdown as typed. The
 // sign-off shows under it, read-only, and the quote goes out unseen.
@@ -31,7 +32,6 @@ final class Draft: ObservableObject {
             if error != nil { error = nil }
         }
     }
-    @Published var selection: TextSelection?
     @Published var error: String?
     /// The recipient line showing suggestions, so esc closes them before it touches the draft.
     @Published var suggesting: Composer.Field?
@@ -140,17 +140,8 @@ struct Composer: View {
             // The editor grows with its text, so the sign-off sits one empty line under the last line typed.
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    TextEditor(text: $d.body, selection: $d.selection)
-                        .font(Theme.sans(15))
-                        .lineSpacing(Theme.leading)
-                        .foregroundStyle(Theme.ink)
-                        .scrollDisabled(true)
-                        .scrollContentBackground(.hidden)
+                    MailBody(text: $d.body)
                         .focused($focus, equals: .body)
-                        .onAppear { DispatchQueue.main.async(execute: prepareBodies) }
-                        .onChange(of: focus) { if focus == .body { DispatchQueue.main.async(execute: prepareBodies) } }
-                        .frame(minHeight: 24)
-                        .padding(.leading, -5)
                     if !d.signOff.isEmpty {
                         Text(d.signOff.joined(separator: "\n"))
                             .font(Theme.sans(15))
@@ -224,57 +215,98 @@ private struct Files: View {
     private func size(_ n: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file) }
 }
 
-/// Readies every mail body on screen. A body takes text drags only, so a dropped file attaches instead of
-/// pasting its path, and it styles bold and italic as you type. Mail bodies are Emailer's only editable text views.
-@MainActor private func prepareBodies() {
-    func walk(_ v: NSView) {
-        if let tv = v as? NSTextView, tv.isEditable, !tv.isFieldEditor {
-            tv.unregisterDraggedTypes()
-            tv.registerForDraggedTypes([.string])
-            Styler.attach(tv)
+/// The mail body, as tall as its text. It takes text drags only, so a dropped file attaches instead of pasting its path.
+private struct MailBody: NSViewRepresentable {
+    @Binding var text: String
+
+    final class TextView: MarkdownTextView {
+        /// Held here because NSTextStorage keeps its delegate weakly.
+        let styler = Styler()
+
+        override var acceptableDragTypes: [NSPasteboard.PasteboardType] { [.string] }
+
+        /// A new line makes the editor taller after AppKit has scrolled to the cursor, so this scrolls again once the page has grown too.
+        override func setFrameSize(_ size: NSSize) {
+            let grew = size.height > frame.height
+            super.setFrameSize(size)
+            guard grew, window?.firstResponder === self else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                scrollRangeToVisible(selectedRange())
+            }
         }
-        v.subviews.forEach(walk)
+
+        /// ⇧Return leaves a list alone.
+        override func insertNewline(_ sender: Any?) {
+            if NSApp.currentEvent?.type == .keyDown, NSApp.currentEvent?.modifierFlags.contains(.shift) == true {
+                insertNewlineIgnoringFieldEditor(sender)
+            } else { super.insertNewline(sender) }
+        }
     }
-    for w in NSApp.windows { w.contentView.map(walk) }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> TextView {
+        let tv = TextView(usingTextLayoutManager: false)
+        tv.setUp(font: Styler.regular, scrolls: false)
+        tv.insertionPointColor = NSColor(Theme.ink)
+        tv.typingAttributes = Styler.base
+        tv.textStorage?.delegate = tv.styler
+        tv.delegate = context.coordinator
+        tv.string = text
+        return tv
+    }
+
+    func updateNSView(_ tv: TextView, context: Context) {
+        context.coordinator.parent = self
+        guard tv.string != text else { return }
+        tv.string = text
+        // Old undo steps would edit the new text in the wrong places.
+        tv.undoManager?.removeAllActions()
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView tv: TextView, context: Context) -> CGSize? {
+        let width = proposal.width ?? 400
+        return CGSize(width: width, height: max(tv.fittingHeight(width: width), 24))
+    }
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var parent: MailBody
+        init(_ parent: MailBody) { self.parent = parent }
+
+        func textDidChange(_ n: Notification) {
+            guard let tv = n.object as? NSTextView else { return }
+            parent.text = tv.string
+        }
+    }
 }
 
-/// Bold and italic show as you type, with their marks left in place. Akkurat has no italic, so italic slants.
-final class Styler: NSObject, NSTextStorageDelegate {
+/// Bold and italic show as you type, with their marks left in place.
+private final class Styler: NSObject, NSTextStorageDelegate {
     private static let bold = try! NSRegularExpression(pattern: #"\*\*[^*\n]+?\*\*"#)
     private static let italic = try! NSRegularExpression(pattern: #"(?<![*\w])\*[^*\s][^*\n]*?\*(?![*\w])"#)
-    nonisolated(unsafe) private static var key = 0
-    private let regular: NSFont
-    private let heavy: NSFont
-    private let slanted: NSFont
+    static var regular: NSFont { NSFont(name: "Akkurat-Regular", size: 15) ?? .systemFont(ofSize: 15) }
 
-    private init(_ font: NSFont) {
-        regular = font
-        heavy = NSFont(name: "Akkurat-Bold", size: font.pointSize) ?? NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
-        // Text views ignore .obliqueness under TextKit 2, so the slant lives in the font itself.
-        var skew = AffineTransform(scaleByX: font.pointSize, byY: font.pointSize)
-        skew.m21 = font.pointSize * 0.2
-        slanted = NSFont(descriptor: font.fontDescriptor, textTransform: skew) ?? font
-    }
-
-    /// Once per text view. The styler lives as long as the view, since a text storage holds its delegate weakly.
-    @MainActor static func attach(_ tv: NSTextView) {
-        guard let s = tv.textStorage, objc_getAssociatedObject(tv, &key) == nil else { return }
-        let st = Styler(s.length > 0 ? s.attribute(.font, at: 0, effectiveRange: nil) as? NSFont ?? tv.font! : tv.font ?? .systemFont(ofSize: 15))
-        objc_setAssociatedObject(tv, &key, st, .OBJC_ASSOCIATION_RETAIN)
-        s.delegate = st
-        st.style(s)
-    }
-
-    func textStorage(_ s: NSTextStorage, didProcessEditing mask: NSTextStorageEditActions, range: NSRange, changeInLength delta: Int) {
-        if mask.contains(.editedCharacters) { style(s) }
+    /// 24 pt lines, as the sign-off under it has.
+    static var base: [NSAttributedString.Key: Any] {
+        let p = NSMutableParagraphStyle()
+        // Emoji would make their line taller.
+        p.maximumLineHeight = 24 - Theme.leading
+        p.lineSpacing = Theme.leading
+        return [.font: regular, .foregroundColor: NSColor(Theme.ink), .paragraphStyle: p]
     }
 
     /// The whole text each time. A mail body is short, so this stays well under a millisecond.
-    private func style(_ s: NSTextStorage) {
+    func textStorage(_ s: NSTextStorage, didProcessEditing mask: NSTextStorageEditActions, range: NSRange, changeInLength delta: Int) {
+        guard mask.contains(.editedCharacters) else { return }
         let all = NSRange(location: 0, length: s.length)
-        s.addAttribute(.font, value: regular, range: all)
-        for m in Self.italic.matches(in: s.string, range: all) { s.addAttribute(.font, value: slanted, range: m.range) }
-        for m in Self.bold.matches(in: s.string, range: all) { s.addAttribute(.font, value: heavy, range: m.range) }
+        s.addAttributes(Self.base, range: all)
+        for (marks, trait) in [(Self.italic, NSFontTraitMask.italicFontMask), (Self.bold, .boldFontMask)] {
+            let font = NSFontManager.shared.convert(Self.regular, toHaveTrait: trait)
+            for m in marks.matches(in: s.string, range: all) { s.addAttribute(.font, value: font, range: m.range) }
+        }
+        // Resetting the font drops the fallback fonts AppKit chose, so emoji vanish until it picks them again.
+        s.fixAttributes(in: all)
     }
 }
 

@@ -45,17 +45,6 @@ final class OutgoingTests: XCTestCase {
         XCTAssertTrue(raw.hasSuffix("--B--\r\n"))
     }
 
-    func testMarksWrapTheSelectionOrSitAtTheCaret() {
-        XCTAssertEqual(Mark.bold.apply("say hi now", 4, 6).text, "say **hi** now")
-        XCTAssertEqual(Mark.bold.apply("say hi now", 4, 6).lo, 6)
-        XCTAssertEqual(Mark.italic.apply("ab", 1, 1).text, "a**b")
-        XCTAssertEqual(Mark.italic.apply("ab", 1, 1).lo, 2)
-        let link = Mark.link.apply("see docs", 4, 8)
-        XCTAssertEqual(link.text, "see [docs]()")
-        XCTAssertEqual(link.lo, 11)
-        XCTAssertEqual(link.hi, 11)
-    }
-
     func testFooterSitsUnderTheSignOffAboveTheQuote() {
         let footer = ["Pascal Finette, CEO of [radical](https://rdcl.is/)", "[Read the radical Briefing](https://briefing.rdcl.is/)"]
         let plain = Outgoing.plain("Hi", ["P"], footer: footer)

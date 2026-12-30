@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import SwiftUI
+import TextKit
 
 // Emailer: Gmail triage, one key per action. Emailer Mini says when mail has come;
 // Emailer is where it gets read, answered, archived or trashed.
@@ -47,7 +48,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let host = NSHostingView(rootView: RootView(d: desk))
         host.sizingOptions = []
         window.contentView = host
-        Caret.install()
         // The same size and place at every launch. AppKit's center sits a little above the middle.
         let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1440, height: 900)
         window.setContentSize(NSSize(width: min(820, screen.width * 0.8), height: min(780, screen.height * 0.8)))
@@ -235,8 +235,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             case (_, "c", true) where e.flags.contains(.shift): r.ask = .cc
             case (_, "b", true) where e.flags.contains(.shift): r.ask = .bcc
             case (_, "a", true) where e.flags.contains(.shift): d.pickFiles(for: r)
-            case (_, "b", true) where mark(.bold), (_, "i", true) where mark(.italic), (_, "k", true) where mark(.link): break
-            default: return listKey(e)
+            case (_, "b", true) where mailBody != nil: mailBody?.toggleBold(nil)
+            case (_, "i", true) where mailBody != nil: mailBody?.toggleItalic(nil)
+            case (_, "k", true) where mailBody != nil: mailBody?.insertMarkdownLink(nil)
+            default: return false
             }
             return true
         }
@@ -315,37 +317,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return true
     }
 
-    /// ⌘B, ⌘I and ⌘K in the mail body, as one change ⌘Z takes back. Elsewhere they do nothing.
-    private func mark(_ m: Mark) -> Bool {
-        guard let tv = NSApp.keyWindow?.firstResponder as? NSTextView, !tv.isFieldEditor else { return false }
-        let r = tv.selectedRange()
-        let out = m.apply(tv.string, r.location, NSMaxRange(r))
-        let new = (out.text as NSString).substring(with: NSRange(location: r.location, length: r.length + (out.text as NSString).length - (tv.string as NSString).length))
-        guard tv.shouldChangeText(in: r, replacementString: new) else { return false }
-        tv.replaceCharacters(in: r, with: new)
-        tv.didChangeText()
-        tv.setSelectedRange(NSRange(location: out.lo, length: out.hi - out.lo))
-        return true
-    }
-
-    /// Return, Tab and ⇧Tab on a list line in the mail body, as nv does them. Anywhere else they type as usual.
-    private func listKey(_ e: Press) -> Bool {
-        guard e.flags.isDisjoint(with: [.command, .control, .option]),
-              let tv = NSApp.keyWindow?.firstResponder as? NSTextView, !tv.isFieldEditor,
-              tv.selectedRange().length == 0, !tv.hasMarkedText() else { return false }
-        let caret = tv.selectedRange().location
-        let edit: ListEdit.Edit?
-        switch e.code {
-        case 36, 76: edit = e.flags.contains(.shift) ? nil : ListEdit.newline(in: tv.string, at: caret)
-        case 48: edit = ListEdit.indent(in: tv.string, at: caret, outdent: e.flags.contains(.shift))
-        default: return false
-        }
-        guard let edit, tv.shouldChangeText(in: edit.range, replacementString: edit.text) else { return false }
-        tv.replaceCharacters(in: edit.range, with: edit.text)
-        tv.didChangeText()
-        tv.setSelectedRange(NSRange(location: edit.caret, length: 0))
-        return true
-    }
+    /// The mail body, when it has the keyboard.
+    private var mailBody: MarkdownTextView? { NSApp.keyWindow?.firstResponder as? MarkdownTextView }
 
     /// The app, File and Edit menus. Text fields need Edit's items for undo, copy and paste from the keyboard.
     private func installMenu() {
