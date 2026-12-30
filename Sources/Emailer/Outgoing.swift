@@ -176,18 +176,29 @@ enum Outgoing {
         return "<div><br></div><div class=\"gmail_signature\" style=\"\(grey)\">" + rows.joined() + "</div>"
     }
 
+    /// Stands in for an underscore while the parser runs. No mail holds this character.
+    private static let underscore = "\u{E05F}"
+
+    /// Two or more underscores in a row, as in __init__, are part of a name. Bold is two stars.
+    private static func shield(_ s: String) -> String {
+        s.replacing(/_{2,}/) { String(repeating: underscore, count: $0.output.count) }
+    }
+
     /// Bold, italic and links from Foundation's markdown parser. Everything else stays text.
     static func inline(_ s: String) -> String {
-        guard let a = try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) else {
+        guard let a = try? AttributedString(markdown: shield(s), options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) else {
             return escape(s)
         }
         var out = ""
         for run in a.runs {
-            var t = escape(String(a[run.range].characters))
+            var t = escape(String(a[run.range].characters).replacingOccurrences(of: underscore, with: "_"))
             let intent = run.inlinePresentationIntent ?? []
             if intent.contains(.emphasized) { t = "<i>\(t)</i>" }
             if intent.contains(.stronglyEmphasized) { t = "<b>\(t)</b>" }
-            if let url = run.link { t = "<a href=\"\(escape(url.absoluteString))\">\(t)</a>" }
+            if let url = run.link {
+                let address = url.absoluteString.replacingOccurrences(of: "%EE%81%9F", with: "_").replacingOccurrences(of: underscore, with: "_")
+                t = "<a href=\"\(escape(address))\">\(t)</a>"
+            }
             out += t
         }
         return out

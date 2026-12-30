@@ -306,11 +306,11 @@ final class Styler: NSObject, NSTextStorageDelegate, NSLayoutManagerDelegate {
         let area = (text as NSString).stylingRange(around: range)
         s.setAttributes(Self.base, range: area)
 
-        // Outgoing mail leaves double equals in the text.
+        // Outgoing mail leaves double equals and double underscores in the text.
 
         MarkdownStyler.styleInline(s, area: area, claimed: NSMutableIndexSet(), ink: NSColor(Theme.ink),
                                    soft: NSColor(Theme.soft), quiet: NSColor.labelColor.withAlphaComponent(0.08),
-                                   highlights: false)
+                                   highlights: false, underscoreBold: false)
         // Resetting the font drops the fallback fonts AppKit chose, so emoji vanish until it picks them again.
         s.fixAttributes(in: area)
     }

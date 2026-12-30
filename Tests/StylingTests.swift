@@ -22,6 +22,22 @@ import XCTest
         XCTAssertEqual(Outgoing.inline(tv.string), #"<b>bold</b> <a href="https://example.org">site</a> ==literal=="#)
     }
 
+    /// Names such as __init__ arrive as typed, and the draft shows them that way.
+    func testDoubleUnderscoresAreText() {
+        for (text, html) in [("call obj.__init__() now", "call obj.__init__() now"), ("__main__ and ___x___", "__main__ and ___x___"),
+                             ("**__init__** and _it_", "<b>__init__</b> and <i>it</i>"), ("run `__init__`", "run __init__"),
+                             ("[a__b](https://example.org/__x__/y)", #"<a href="https://example.org/__x__/y">a__b</a>"#),
+                             ("https://example.org/__main__.html ok", #"<a href="https://example.org/__main__.html">https://example.org/__main__.html</a> ok"#)] {
+            XCTAssertEqual(Outgoing.inline(text), html)
+        }
+        let s = NSTextStorage(), styler = Styler()
+        s.delegate = styler
+        s.replaceCharacters(in: NSRange(location: 0, length: 0), with: "__init__ **b**")
+        func bold(_ i: Int) -> Bool { (s.attribute(.font, at: i, effectiveRange: nil) as! NSFont).fontDescriptor.symbolicTraits.contains(.bold) }
+        XCTAssertFalse(bold(3))
+        XCTAssertTrue(bold(11))
+    }
+
     func testIncrementalEditsMatchFreshStyling() {
         let live = NSTextStorage(), styler = Styler()
         live.delegate = styler
