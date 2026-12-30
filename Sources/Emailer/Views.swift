@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import WebKit
+import TextKit
 
 // One thing at a time: the inbox as a list, or one thread full width with the
 // newest mail on top. A reply opens to the right of the thread it answers, or above it in a
@@ -74,7 +75,7 @@ private struct Palette: View {
                 .textFieldStyle(.plain)
                 .font(Theme.sans(17))
                 .foregroundStyle(Theme.ink)
-                .tint(Theme.ink)
+                .tint(Color(.caret))
                 .focused($focused)
                 .padding(.horizontal, 20)
                 .frame(height: 52)

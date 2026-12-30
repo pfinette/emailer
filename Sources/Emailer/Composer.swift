@@ -249,7 +249,6 @@ private struct MailBody: NSViewRepresentable {
     func makeNSView(context: Context) -> TextView {
         let tv = TextView(usingTextLayoutManager: false)
         tv.setUp(font: Styler.regular, scrolls: false)
-        tv.insertionPointColor = NSColor(Theme.ink)
         tv.typingAttributes = Styler.base
         tv.textStorage?.delegate = tv.styler
         tv.delegate = context.coordinator
@@ -347,7 +346,7 @@ private struct Line<Field: View>: View {
                 .textFieldStyle(.plain)
                 .font(Theme.sans(15))
                 .foregroundStyle(Theme.ink)
-                .tint(Theme.ink)
+                .tint(Color(.caret))
                 .padding(.horizontal, 12)
                 .frame(height: 30)
                 .background {
