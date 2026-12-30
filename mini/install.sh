@@ -26,7 +26,7 @@ iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/EmailerMini.icns"
 rm -rf "$ICONSET"
 cp assets/plane.svg "$APP/Contents/Resources/plane.svg"
 
-VERSION=2026.12.30.3
+VERSION=2026.12.30.4
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
