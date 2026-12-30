@@ -227,6 +227,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if cmd, e.chars == "/" { showKeys(); return true }
         if cmd, e.chars == "s", let url = Peek.shared.shown { d.save(shown: url); return true }
         let draft = NSApp.keyWindow === composer ? d.compose : NSApp.keyWindow === window && d.mode == .reply ? d.reply : nil
+        if mailBody?.isShowingLink == true && (e.code == 53 || (cmd && [36, 76].contains(e.code))) {
+            return false
+        }
         if let r = draft {
             switch (e.code, e.chars.lowercased(), cmd) {
             case (53, _, _) where r.suggesting != nil: r.hushed = true
@@ -340,13 +343,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let view = NSMenu(title: "View")
+        CleanMarkdown.addToggle(to: view)
         let help = NSMenu(title: "Help")
         help.addItem(withTitle: "Keys", action: #selector(showKeys), keyEquivalent: "/").target = self
         let window = NSMenu(title: "Window")
         window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         window.addItem(.separator())
         window.addItem(withTitle: "Inbox", action: #selector(showInbox), keyEquivalent: "0").target = self
-        for menu in [app, file, edit, window, help] {
+        for menu in [app, file, edit, view, window, help] {
             let item = NSMenuItem()
             item.submenu = menu
             bar.addItem(item)

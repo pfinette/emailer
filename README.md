@@ -25,6 +25,7 @@ Emailer is a keyboard-first Gmail client for macOS. It covers triage, reading, r
 
 - **Drafts.** An unsent mail stays on this Mac in `~/.config/emailer/drafts` and comes back at the next launch, open where you left it. Quitting waits for a mail that is still going out.
 - **Unsubscribe (X).** Press twice to review an unsubscribe draft or open the list’s HTTPS page. Emailer never sends the request automatically.
+- **View → Clean Markdown** reveals bold, italic and inline code marks at the caret. Click a linked word or press ⌘K to edit the destination. Double equals stay visible because mail has no highlight style.
 - **Links.** An address you click anywhere starts a mail here. Emailer makes itself the default mail app at its first launch, once, and macOS doesn't ask. Mail's settings change it back. `emailer://thread/<id>` opens one Gmail thread, and Dodo uses it for the Gmail links in its todos. `emailer://new` starts a new mail. If Emailer wasn't running, only that mail shows, and Emailer quits once you send or discard it.
 
 ## Keys

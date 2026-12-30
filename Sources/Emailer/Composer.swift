@@ -251,6 +251,10 @@ private struct MailBody: NSViewRepresentable {
         tv.setUp(font: Styler.regular, scrolls: false)
         tv.typingAttributes = Styler.base
         tv.textStorage?.delegate = tv.styler
+        tv.layoutManager?.delegate = tv.styler
+        tv.presentsLinks = true
+        tv.enableCleanMarkdown()
+        tv.marksChanged = { [weak tv] in tv?.invalidateIntrinsicContentSize() }
         tv.delegate = context.coordinator
         tv.string = text
         return tv
@@ -280,10 +284,11 @@ private struct MailBody: NSViewRepresentable {
     }
 }
 
-/// Bold and italic show as you type, with their marks left in place.
-final class Styler: NSObject, NSTextStorageDelegate {
-    private static let bold = try! NSRegularExpression(pattern: #"\*\*[^*\n]+?\*\*"#)
-    private static let italic = try! NSRegularExpression(pattern: #"(?<![*\w])\*[^*\s][^*\n]*?\*(?![*\w])"#)
+final class Styler: NSObject, NSTextStorageDelegate, NSLayoutManagerDelegate {
+    func layoutManager(_ lm: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>, properties: UnsafePointer<NSLayoutManager.GlyphProperty>, characterIndexes: UnsafePointer<Int>, font: NSFont, forGlyphRange range: NSRange) -> Int {
+        InlineLink.render(lm, glyphs: glyphs, properties: properties, indexes: characterIndexes, font: font, range: range)
+    }
+
     static var regular: NSFont { NSFont(name: "Akkurat-Regular", size: 15) ?? .systemFont(ofSize: 15) }
 
     /// 24 pt lines, as the sign-off under it has.
@@ -295,17 +300,17 @@ final class Styler: NSObject, NSTextStorageDelegate {
         return [.font: regular, .foregroundColor: NSColor(Theme.ink), .paragraphStyle: p]
     }
 
-    private let slanted = NSFontManager.shared.convert(regular, toHaveTrait: .italicFontMask)
-    private let heavy = NSFontManager.shared.convert(regular, toHaveTrait: .boldFontMask)
-
     func textStorage(_ s: NSTextStorage, didProcessEditing mask: NSTextStorageEditActions, range: NSRange, changeInLength delta: Int) {
         guard mask.contains(.editedCharacters) else { return }
         let text = s.string
         let area = (text as NSString).stylingRange(around: range)
-        s.addAttributes(Self.base, range: area)
-        for (marks, font) in [(Self.italic, slanted), (Self.bold, heavy)] {
-            for m in marks.matches(in: text, range: area) { s.addAttribute(.font, value: font, range: m.range) }
-        }
+        s.setAttributes(Self.base, range: area)
+
+        // Outgoing mail leaves double equals in the text.
+
+        MarkdownStyler.styleInline(s, area: area, claimed: NSMutableIndexSet(), ink: NSColor(Theme.ink),
+                                   soft: NSColor(Theme.soft), quiet: NSColor.labelColor.withAlphaComponent(0.08),
+                                   highlights: false)
         // Resetting the font drops the fallback fonts AppKit chose, so emoji vanish until it picks them again.
         s.fixAttributes(in: area)
     }
