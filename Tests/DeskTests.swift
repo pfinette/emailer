@@ -1,4 +1,6 @@
 import XCTest
+import SwiftUI
+import WebKit
 @testable import GmailKit
 @testable import Emailer
 
@@ -81,6 +83,41 @@ final class DeskTests: XCTestCase {
     }
 
     /// Tab pressed before any other view was read must still pass the empty ones.
+    func testThreadStaysVisibleWhenReplyMovesBesideIt() async throws {
+        FakeGmail.threads = ["INBOX": ["reply-layout"]]
+        let d = desk()
+        d.uncover()
+        try await wait("mail loaded") { d.current != nil && !d.email.isEmpty }
+        d.open()
+        Mailroom.warm()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 700),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        let host = NSHostingView(rootView: RootView(d: d) { mode in
+            window.setContentSize(NSSize(width: mode == .reply ? 1200 : 600, height: 700))
+        })
+        host.sizingOptions = []
+        window.contentView = host
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil); window.contentView = nil }
+        let web = Mailroom.web
+        try await wait("reader attached") { web.window === window && web.frame.height > 100 }
+        try await wait("message rendered") { !web.isLoading && web.url != nil }
+        d.startReply(all: false)
+        try await wait("reply beside thread") { window.frame.width == 1200 }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertTrue(web.window === window && !web.isHiddenOrHasHiddenAncestor)
+        XCTAssertGreaterThan(web.visibleRect.height, 100)
+        let text = try await web.evaluateJavaScript("document.body.innerText")
+        XCTAssertTrue((text as? String)?.contains("Lena") == true)
+        window.setContentSize(NSSize(width: 680, height: 700))
+        try await wait("stacked reply") { web.frame.width == 680 && web.window === window }
+        window.setContentSize(NSSize(width: 1200, height: 700))
+        try await wait("side by side again") { web.frame.width == 600 && web.window === window }
+        d.discard(try XCTUnwrap(d.reply))
+        try await wait("back to reader") { window.frame.width == 600 && web.window === window }
+    }
+
     func testTabWaitsForViewsNotReadYetAndSkipsEmptyOnes() async throws {
         FakeGmail.threads = ["INBOX": ["a1"], "L4": ["b2"]]
         FakeGmail.delay = 0.1

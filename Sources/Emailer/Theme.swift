@@ -212,7 +212,8 @@ struct Swipe: Shape {
         }
         // Ink pools in each tip, cut on the same slant, so the ends read as soaked, not capped.
         let inset: CGFloat = 1.5
-        for (lo, w) in [(a, r.in(8, 12)), (b - slant - r.in(7, 10), r.in(7, 10))] {
+        let lw = r.in(8, 12), rw = r.in(7, 10)
+        for (lo, w) in [(a, lw), (b - slant - rw, rw)] {
             let t = mid - half + inset, u = mid + half - inset
             let k = slant * inset / (2 * half)
             p.move(to: CGPoint(x: lo + slant - k, y: t))

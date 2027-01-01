@@ -44,11 +44,7 @@ final class Desk: ObservableObject {
     private var openFound = false
     @Published private(set) var rows: [Conversation] = [] { didSet { prepare() } }
     @Published private(set) var sel = 0 { didSet { prepare() } }
-    @Published private(set) var mode = Mode.list {
-        didSet { if (mode == .reply) != (oldValue == .reply) { onReply?(mode == .reply) } }
-    }
-    /// A reply opened or closed. Called once the mode has changed, since a window resized earlier draws the old one.
-    var onReply: ((Bool) -> Void)?
+    @Published private(set) var mode = Mode.list
     @Published private(set) var reply: Draft? { didSet { autosave(reply, was: oldValue) } }
     /// New mail, written in its own window.
     @Published private(set) var compose: Draft? { didSet { autosave(compose, was: oldValue) } }

@@ -107,13 +107,14 @@ struct Composer: View {
     var body: some View {
         let people = c.people
         let inset: CGFloat = sheet ? 20 : Theme.margin
+        let labelWidth: CGFloat = isReply ? (d.from != nil || !d.files.isEmpty || d.loadingFiles > 0 ? 42 : 32) : 58
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 if let f = d.from {
-                    Line(label: "From", editing: false) { Text(f.email).foregroundStyle(Theme.soft) }
+                    Line(label: "From", width: labelWidth, editing: false) { Text(f.email).foregroundStyle(Theme.soft) }
                 }
                 let folded = [Field.cc, .bcc].filter { !shows($0) }
-                RecipientField(label: "To", text: $d.to, people: people, focus: $focus, me: .to, suggesting: $d.suggesting, hushed: $d.hushed, reserve: folded.isEmpty ? 0 : 72)
+                RecipientField(label: "To", labelWidth: labelWidth, text: $d.to, people: people, focus: $focus, me: .to, suggesting: $d.suggesting, hushed: $d.hushed, reserve: folded.isEmpty ? 0 : 72)
                     .overlay(alignment: .trailing) {
                         HStack(spacing: 12) {
                             ForEach(folded, id: \.self) { f in
@@ -123,14 +124,14 @@ struct Composer: View {
                         .padding(.trailing, 12)
                     }
                     .zIndex(4)
-                if shows(.cc) { RecipientField(label: "Cc", text: $d.cc, people: people, focus: $focus, me: .cc, suggesting: $d.suggesting, hushed: $d.hushed).zIndex(3) }
-                if shows(.bcc) { RecipientField(label: "Bcc", text: $d.bcc, people: people, focus: $focus, me: .bcc, suggesting: $d.suggesting, hushed: $d.hushed).zIndex(2) }
+                if shows(.cc) { RecipientField(label: "Cc", labelWidth: labelWidth, text: $d.cc, people: people, focus: $focus, me: .cc, suggesting: $d.suggesting, hushed: $d.hushed).zIndex(3) }
+                if shows(.bcc) { RecipientField(label: "Bcc", labelWidth: labelWidth, text: $d.bcc, people: people, focus: $focus, me: .bcc, suggesting: $d.suggesting, hushed: $d.hushed).zIndex(2) }
                 if !isReply {
-                    Line(label: "Subject", editing: focus == .subject) {
+                    Line(label: "Subject", width: labelWidth, editing: focus == .subject) {
                         TextField("", text: $d.subject).focused($focus, equals: .subject).accessibilityLabel("Subject")
                     }
                 }
-                if !d.files.isEmpty || d.loadingFiles > 0 { Files(d: d) }
+                if !d.files.isEmpty || d.loadingFiles > 0 { Files(d: d, labelWidth: labelWidth) }
             }
             .padding(.horizontal, inset)
             .padding(.top, 10)
@@ -189,11 +190,12 @@ struct Composer: View {
 /// The files going out, each with a × that takes it off.
 private struct Files: View {
     @ObservedObject var d: Draft
+    let labelWidth: CGFloat
 
     var body: some View {
         // One file to a line, each as tall as the lines above.
         HStack(alignment: .top, spacing: 0) {
-            Text("Files").font(Theme.sans(13)).foregroundStyle(Theme.soft).frame(width: 64, height: 32, alignment: .leading)
+            Text("Files").font(Theme.sans(13)).foregroundStyle(Theme.soft).frame(width: labelWidth, height: 32, alignment: .leading)
             VStack(alignment: .leading, spacing: 0) {
                 if d.loadingFiles > 0 { Text("Attaching…").foregroundStyle(Theme.soft) }
                 ForEach(Array(d.files.enumerated()), id: \.offset) { i, f in
@@ -328,8 +330,6 @@ struct ComposerBar: View {
             Hint(key: "⌘⇧A", label: "Attach") { c.pickFiles(for: d) }
             if let e = d.error {
                 Text(firstLine(e)).font(Theme.sans(13)).foregroundStyle(Theme.ink).lineLimit(1).offset(y: Theme.drop(13)).help(e)
-            } else {
-                Text("⌘B bold   ⌘I italic   ⌘K link   - list").font(Theme.sans(12)).foregroundStyle(Theme.soft).lineLimit(1).offset(y: Theme.drop(12))
             }
             Spacer(minLength: 12)
             SendKey { c.send(d) }
@@ -342,13 +342,14 @@ struct ComposerBar: View {
 /// A label and the value you type. The field shows its box only while it has the caret.
 private struct Line<Field: View>: View {
     let label: String
+    let width: CGFloat
     let editing: Bool
     @ViewBuilder let field: Field
 
     var body: some View {
         HStack(spacing: 0) {
             // No drop here: a text field's cursor moves with an offset and would sit low in the box.
-            Text(label).font(Theme.sans(13)).foregroundStyle(Theme.soft).frame(width: 64, alignment: .leading)
+            Text(label).font(Theme.sans(13)).foregroundStyle(Theme.soft).frame(width: width, alignment: .leading)
             field
                 .textFieldStyle(.plain)
                 .font(Theme.sans(15))
@@ -371,6 +372,7 @@ private struct Line<Field: View>: View {
 /// Away from the keyboard it shows names only. The addresses are there again on a click.
 private struct RecipientField: View {
     let label: String
+    let labelWidth: CGFloat
     @Binding var text: String
     let people: [Person]
     var focus: FocusState<Composer.Field?>.Binding
@@ -390,7 +392,7 @@ private struct RecipientField: View {
     var body: some View {
         let editing = focus.wrappedValue == me
         let hits = editing && !hushed ? suggest(people, fragment) : []
-        Line(label: label, editing: editing) {
+        Line(label: label, width: labelWidth, editing: editing) {
             TextField("", text: $text)
                 .accessibilityLabel(label)
                 // Clear, not hidden, so a click still lands in the field.
@@ -434,7 +436,7 @@ private struct RecipientField: View {
                 .padding(4)
                 .background(RoundedRectangle(cornerRadius: 8).fill(Theme.key).shadow(color: .black.opacity(0.12), radius: 9, y: 6))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.edge))
-                .padding(.leading, 64)
+                .padding(.leading, labelWidth)
                 .offset(y: 35)
             }
         }

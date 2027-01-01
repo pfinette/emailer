@@ -1,5 +1,6 @@
 import XCTest
 import AppKit
+import WebKit
 @testable import Emailer
 
 final class EmailerTests: XCTestCase {
@@ -12,11 +13,41 @@ final class EmailerTests: XCTestCase {
         return l
     }
 
+    @MainActor
+    func testReaderFitsHTMLAndKeepsPlainTextShort() async throws {
+        var plain = letter("width-text", "A", at: 1, labels: ["UNREAD"])
+        plain.text = "A plain message"
+        var html = letter("width-html", "B", at: 2)
+        html.html = "<body style='margin:0'><table width='660'><tr><td>Newsletter</td></tr></table></body>"
+        let thread = Conversation(id: "width", history: "1", letters: [plain, html])
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: Beside.reader, height: 700))
+        web.loadHTMLString(Page.html(thread, me: []), baseURL: nil)
+        for _ in 0..<500 where web.isLoading { try await Task.sleep(for: .milliseconds(10)) }
+        let widths = try await web.evaluateJavaScript("""
+        (() => {
+            const formats = []
+            window.webkit = {messageHandlers: {readerHTML: {postMessage: html => formats.push(html)}}}
+            \(Page.finish)
+            const frame = document.querySelector('iframe')
+            const mail = frame.closest('details')
+            const widths = [frame.clientWidth, frame.contentDocument.documentElement.scrollWidth,
+                    document.querySelector('.text').clientWidth]
+            for (const open of [false, true]) {
+                mail.open = open
+                mail.dispatchEvent(new Event('toggle'))
+            }
+            return widths.concat(formats.map(Number))
+        })()
+        """)
+        XCTAssertEqual(widths as? [Int], [660, 660, 528, 1, 0, 1])
+    }
+
     func testReplyWidensTheWindowWithinTheScreen() {
-        XCTAssertEqual(Beside.grown(820, on: 2000), 1420)
-        XCTAssertEqual(Beside.grown(820, on: 1280), 1280)
+        XCTAssertEqual(Beside.grown(Beside.plain, on: 2000), 1200)
+        XCTAssertEqual(Beside.grown(Beside.reader, on: 2000), 1332)
+        XCTAssertEqual(Beside.grown(Beside.reader, on: 1180), 1180)
         XCTAssertNil(Beside.grown(1500, on: 2000), "already wide")
-        XCTAssertNil(Beside.grown(820, on: 1100), "no room for two columns")
+        XCTAssertNil(Beside.grown(Beside.reader, on: 1100), "no room for two columns")
     }
 
     func testConversationDropsDraftsAndTrashAndKeepsOldestFirst() throws {
@@ -296,6 +327,33 @@ final class EmailerTests: XCTestCase {
         XCTAssertEqual(a.display, "\"Enriquez, Sheila\" <sheila@cocpa.org>")
         let back = addresses([a.display, Address(name: "Alicia Gelinas", email: "ag@x.org").display].joined(separator: ", "))
         XCTAssertEqual(back, [a, Address(name: "Alicia Gelinas", email: "ag@x.org")])
+    }
+
+    func testCollapsedPreviewDropsQuoteHeaders() {
+        var plain = letter("1", "Me <me@example.org>", at: 1)
+        plain.text = "Thursday works. Can we start at 9:30?\n\nOn Mon, Dec 14, 2026 at 9:00 AM Lena <lena@esade.edu>\nwrote:\n> Hi Pascal"
+        plain.snippet = "Thursday works. Can we start at 9:30? On Mon, Dec 14, 2026 at 9:00 AM Lena <lena@esade.edu> wrote: > Hi Pascal"
+        XCTAssertEqual(Page.preview(plain), "Thursday works. Can we start at 9:30?")
+
+        var htmlOnly = letter("2", "Lena <lena@esade.edu>", at: 2)
+        htmlOnly.html = "<p>Sounds good.</p>"
+        htmlOnly.snippet = "Sounds good. On Mon, Dec 14, 2026 at 9:00 AM Pascal <p@rdcl.is> wrote:"
+        XCTAssertEqual(Page.preview(htmlOnly), "Sounds good.")
+
+        XCTAssertEqual(Page.stripQuote("Bis morgen! Am 14. Dez. 2026 um 09:00 schrieb Lena:"), "Bis morgen!")
+        XCTAssertEqual(Page.stripQuote("FYI ---------- Forwarded message --------- From: Lena"), "FYI")
+        XCTAssertEqual(Page.stripQuote("See you on Monday at 9:00"), "See you on Monday at 9:00")
+        XCTAssertEqual(Page.stripQuote("---------- Forwarded message --------- From: Lena"), "---------- Forwarded message --------- From: Lena")
+    }
+
+    func testSwipePoolsStayInsideTheStroke() {
+        let rect = CGRect(x: 0, y: 0, width: 420, height: 26)
+        for seed in ["d1", "d2", "d3", "d4", "d5", "emailer", "Inbox zero", "a", "b", "c"] {
+            let stroke = Swipe(seed: seed).path(in: rect).boundingRect
+            let pools = Swipe(seed: seed, pools: true).path(in: rect).boundingRect
+            XCTAssertGreaterThanOrEqual(pools.minX, stroke.minX - 0.5, seed)
+            XCTAssertLessThanOrEqual(pools.maxX, stroke.maxX + 0.5, seed)
+        }
     }
 }
 

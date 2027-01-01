@@ -12,7 +12,7 @@ enum Page {
         let mails = c.letters.reversed().map { l in
             let open = l.id == newest || l.id == pick || l.labels.contains("UNREAD")
             return "<details class=\"m\(l.id == pick ? " pick" : "")\"\(open ? " open" : "")><summary><span class=from>\(e(l.mine(me) ? "me" : senderName(l.from)))</span>"
-                + "<span class=snip>\(e(l.snippet))</span><span class=when>\(e(when(l.at)))</span></summary>"
+                + "<span class=snip>\(e(preview(l)))</span><span class=when>\(e(when(l.at)))</span></summary>"
                 + "<div class=meta>\(recipients(l, me))</div>"
                 + (l.attachments.isEmpty ? "" : "<div class=meta>Attachments: " + l.attachments.indices.map { i in
                     "<a href=\"emailer-file:\(e(l.id))/\(i)\">\(e(l.attachments[i].name))</a>"
@@ -82,6 +82,37 @@ enum Page {
         return head + "<details class=q><summary>···</summary>\(linked(lines[cut...].joined(separator: "\n")))</details>"
     }
 
+    /// One-line preview for a folded mail, without the quoted tail Gmail leaves in its snippet.
+    static func preview(_ l: Letter) -> String {
+        if let t = l.text, !l.bulk, !stub(t, of: l.html) {
+            let lines = t.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+            let raw = lines[..<quoteStart(lines)]
+                .joined(separator: " ")
+                .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+                .trimmingCharacters(in: .whitespaces)
+            let clean = stripQuote(raw)
+            if !clean.isEmpty { return String(clean.prefix(200)) }
+        }
+        return stripQuote(l.snippet)
+    }
+
+    /// Cuts trailing quote attribution ("On Mon, Dec 14, 2026 at 9:00 AM …", "Am 14. Dez. 2026 um 09:00 …",
+    /// or a forwarded-message divider) out of a single-line snippet. Keeps the original when nothing sits before it.
+    static func stripQuote(_ s: String) -> String {
+        let patterns = [
+            #"(?:^|\s)On\s+(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),?\s+)?(?:[A-Z][a-z]{2,8}\.?\s+\d{1,2}|\d{1,2}\s+[A-Z][a-z]{2,8}\.?),?\s+\d{4},?\s+at\s+\d{1,2}:\d{2}"#,
+            #"(?:^|\s)On\s+(?:\d{4}-\d{2}-\d{2}|\d{1,2}[./]\d{1,2}[./]\d{2,4})[\s,]+(?:at\s+)?\d{1,2}:\d{2}"#,
+            #"(?:^|\s)Am\s+(?:[A-Z][a-z]{1,2}\.?,?\s+)?\d{1,2}\.\s*(?:[A-ZÄÖÜ][a-zäöüß]{2,8}\.?\s+|\d{1,2}\.)\d{2,4},?\s+um\s+\d{1,2}:\d{2}"#,
+            #"(?:^|\s)(?:-{5,}\s*(?:Forwarded message|Original Message)\s*-{5,}|Begin forwarded message:)"#,
+        ]
+        var cut = s.endIndex
+        for p in patterns {
+            if let r = s.range(of: p, options: .regularExpression), r.lowerBound < cut { cut = r.lowerBound }
+        }
+        let head = s[..<cut].trimmingCharacters(in: .whitespacesAndNewlines)
+        return head.isEmpty ? s : head
+    }
+
     /// Where the trailing run of "> " lines starts, with the "On … wrote:" lines above it. `lines.count` when there is none.
     static func quoteStart(_ lines: [String]) -> Int {
         let blank = { (s: String) in s.allSatisfy(\.isWhitespace) }
@@ -132,6 +163,14 @@ enum Page {
     /// Run in Emailer's own script world after each load. Writes each HTML mail into its frame, folds its quotes,
     /// and fits the frame to it. WebKit leaves srcdoc frames empty here, so the mail goes in this way.
     static let finish = """
+    {
+      const report = () => window.webkit?.messageHandlers?.readerHTML?.postMessage(
+        !!document.querySelector('details.m[open] > iframe'))
+      document.addEventListener('toggle', e => {
+        if (e.target.matches('details.m')) report()
+      }, true)
+      report()
+    }
     for (const f of document.querySelectorAll('iframe')) {
       const d = f.contentDocument
       if (!d || f.dataset.done) continue
@@ -163,7 +202,7 @@ enum Page {
     :root{color-scheme:light dark;--ink:#222220;--soft:#62625E;--body:#F3F3F1;--rule:#D9D8D3;--mark:rgba(79,179,240,.4)}
     @media (prefers-color-scheme:dark){:root{--ink:#DEDDD7;--soft:#A6A59E;--body:#2E2E2C;--rule:#4A4A47;--mark:rgba(58,158,234,.42)}}
     html{background:var(--body);scrollbar-width:none}
-    body{margin:0;padding:6px 36px 48px;font:15px/24px "Akkurat",-apple-system,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+    body{margin:0;padding:6px \(Int(Theme.margin))px 48px;font:15px/24px "Akkurat",-apple-system,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
     details.m{margin:0 0 20px}
     details.m+details.m{border-top:1px solid var(--rule);padding-top:20px}
     details.pick>summary .from{background:var(--mark);border-radius:2px;margin:0 -5px;padding:0 5px}
@@ -177,7 +216,7 @@ enum Page {
     .meta{color:var(--soft);font-size:13px;line-height:20px}
     .addr{font-size:12px;opacity:.7;margin-left:2px}
     .none{color:var(--soft)}
-    .text{white-space:pre-wrap;overflow-wrap:anywhere;max-width:600px;margin-top:14px}
+    .text{white-space:pre-wrap;overflow-wrap:anywhere;max-width:\(Int(Beside.plain - 2 * Theme.margin))px;margin-top:14px}
     a{color:inherit}
     details.q>summary{color:var(--soft)}
     iframe{display:block;width:100%;height:0;border:0;margin-top:12px;background:#fff;border-radius:8px}

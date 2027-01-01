@@ -9,6 +9,7 @@ import TextKit
 
 struct RootView: View {
     @ObservedObject var d: Desk
+    let onMode: (Desk.Mode) -> Void
 
     var body: some View {
         GeometryReader { g in
@@ -41,16 +42,21 @@ struct RootView: View {
         .background(Theme.body)
         .overlay(alignment: .top) { if d.palette != nil { Palette(d: d) } }
         .ignoresSafeArea()
+        .onChange(of: d.showsCover || d.current == nil ? Desk.Mode.list : d.mode, initial: true) {
+            _, mode in onMode(mode)
+        }
     }
 }
 
 /// The reply's column. The window grows by its width, so the thread keeps its line breaks.
 enum Beside {
-    static let reply: CGFloat = 600
+    static let reader: CGFloat = 660 + 2 * Theme.margin
+    static let plain: CGFloat = 600
+    static let reply = plain
     /// The narrowest window with room for both columns.
     static let least: CGFloat = 1160
     /// A window this wide already has room, so it stays as it is.
-    static let enough: CGFloat = 1420
+    static let enough = reader + reply
 
     /// The window's width with room for the reply. Nil when it is wide enough, or the screen is too narrow
     /// for two columns.
@@ -360,10 +366,11 @@ private struct Row: View {
     let hovered: Bool
 
     var body: some View {
+        let active = selected || c.unread
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(c.senders(me: me)).foregroundStyle(Theme.ink).frame(width: 150, alignment: .leading)
-                Text(c.subject.isEmpty ? "(no subject)" : c.subject).foregroundStyle(selected ? Theme.ink : Theme.soft)
+                Text(c.senders(me: me)).foregroundStyle(active ? Theme.ink : Theme.soft).frame(width: 150, alignment: .leading)
+                Text(c.subject.isEmpty ? "(no subject)" : c.subject).foregroundStyle(active ? Theme.ink : Theme.soft)
             }
             .background {
                 if selected {
@@ -375,8 +382,8 @@ private struct Row: View {
                 }
             }
             Spacer(minLength: 0)
-            if c.starred { Text("★").font(.system(size: 11)).foregroundStyle(Theme.soft).accessibilityLabel("Starred") }
-            Text(when(c.at)).font(Theme.sans(12)).foregroundStyle(Theme.soft).fixedSize()
+            if c.starred { Text("★").font(.system(size: 11)).foregroundStyle(selected ? Theme.ink : Theme.soft).accessibilityLabel("Starred") }
+            Text(when(c.at)).font(Theme.sans(12)).foregroundStyle(selected ? Theme.ink : Theme.soft).fixedSize()
         }
         .font(Theme.sans(15))
         .lineLimit(1)
@@ -402,16 +409,17 @@ private struct ThreadView: View {
         if let c = d.current {
             VStack(spacing: 0) {
                 Headline(text: c.subject.isEmpty ? "(no subject)" : c.subject, size: 22)
-                if let r = d.reply, !beside {
-                    // The reply takes what it needs, up to three quarters of the window. The thread gets the rest.
-                    GeometryReader { g in
-                        VStack(spacing: 0) {
-                            Composer(c: d, d: r, isReply: true, cap: g.size.height * 0.75, sheet: true).padding(.top, 6)
-                            MailWeb(html: Mailroom.page(c, me: d.mine, flip: d.flipped == c.id, pick: d.pickedHere), remote: d.showsImages(c), expand: d.expand, focus: false).padding(.top, 14)
+                // Keep the shared web view mounted as the reply moves beside the thread.
+                GeometryReader { g in
+                    VStack(spacing: 0) {
+                        if let r = d.reply, !beside {
+                            Composer(c: d, d: r, isReply: true, cap: g.size.height * 0.75, sheet: true)
+                                .padding(.top, 6)
                         }
+                        MailWeb(html: Mailroom.page(c, me: d.mine, flip: d.flipped == c.id, pick: d.pickedHere),
+                                remote: d.showsImages(c), expand: d.expand, focus: d.reply == nil)
+                            .padding(.top, d.reply != nil && !beside ? 14 : 10)
                     }
-                } else {
-                    MailWeb(html: Mailroom.page(c, me: d.mine, flip: d.flipped == c.id, pick: d.pickedHere), remote: d.showsImages(c), expand: d.expand, focus: d.reply == nil).padding(.top, 10)
                 }
             }
         }
@@ -443,6 +451,7 @@ private struct MailWeb: NSViewRepresentable {
 @MainActor
 enum Mailroom {
     static var expanded = 0
+    static var onFormat: ((Bool) -> Void)?
     /// A click on an address in the page.
     static var onMail: ((Mailto) -> Void)?
     /// A click on a file name in the page.
@@ -467,6 +476,7 @@ enum Mailroom {
         let config = WKWebViewConfiguration()
         config.defaultWebpagePreferences.allowsContentJavaScript = false
         config.websiteDataStore = .nonPersistent()
+        config.userContentController.add(delegate, contentWorld: .defaultClient, name: "readerHTML")
         let w = WKWebView(frame: .zero, configuration: config)
         w.navigationDelegate = delegate
         w.underPageBackgroundColor = Theme.bodyNS
@@ -499,7 +509,12 @@ enum Mailroom {
 
     /// The view only ever shows the page Emailer hands it. Clicked web links go to the browser; forms,
     /// redirects and everything else that would leave the page are cancelled.
-    private final class Delegate: NSObject, WKNavigationDelegate {
+    private final class Delegate: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.frameInfo.isMainFrame, let html = message.body as? Bool else { return }
+            Mailroom.onFormat?(html)
+        }
+
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
             // Web and mail links only, so a mail can't open a file or start an app.
             if action.navigationType == .linkActivated, let url = action.request.url {
@@ -543,33 +558,34 @@ private struct Footer: View {
     @ObservedObject var d: Desk
 
     var body: some View {
-        HStack(spacing: 16) {
+        ViewThatFits(in: .horizontal) {
+            row(inline: true)
+            VStack(spacing: 0) {
+                row(inline: false)
+                if d.phase == .ready, d.mode == .read, let c = d.current {
+                    ViewThatFits(in: .horizontal) {
+                        messageKeys(c)
+                        if c.letters.contains(where: \.bulk) {
+                            HStack(spacing: 12) { images(c); unsubscribe }
+                        }
+                        Color.clear.frame(width: 0, height: 0)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, Theme.margin)
+        .frame(height: 68)
+    }
+
+    private func row(inline: Bool) -> some View {
+        HStack(spacing: inline ? 16 : 12) {
             if d.phase == .ready, let c = d.current {
                 if d.mode == .read { Hint(key: "U", label: "Back") { d.back() } } else { Hint(key: "↵", label: "Open") { d.open() } }
                 Hint(key: "E", label: d.archives ? "Archive" : d.box == .starred ? "Unstar" : "Remove") { d.act(.archive) }
                     .help(d.archives ? "Mark read and archive" : "Mark read and take it out of \(d.box.title)")
                 Hint(key: "#", label: "Trash") { d.act(.trash) }
                 Hint(key: "S", label: c.starred ? "Unstar" : "Star") { d.act(.star) }
-                if d.mode == .read {
-                    let bulk = c.letters.contains(where: \.bulk)
-                    ViewThatFits {
-                        HStack(spacing: 16) {
-                            if !d.archives || d.search != nil { Hint(key: "M", label: "Inbox") { d.act(.inbox) }.help("Move to the inbox") }
-                            if c.letters.count > 1 { Hint(key: "N P", label: "Pick mail") { d.pick(1) }.help("N and P pick a mail in the thread to reply to or forward") }
-                            Hint(key: "⇧U", label: "Unread") { d.act(.unread) }
-                            images(c)
-                            if c.letters.contains(where: { $0.html != nil && $0.text != nil }) {
-                                Hint(key: "H", label: d.flipped == c.id ? "As chosen" : "Text/HTML") { d.toggleView() }
-                                    .help("Show the other version of this mail")
-                            }
-                            if bulk { unsubscribe }
-                            if !d.files.isEmpty { Hint(key: "Space", label: "Files") { d.peek() }.help("⌘S in Quick Look saves the file showing") }
-                        }
-                        // A list's mail keeps the two keys it needs most when the rest don't fit.
-                        if bulk { HStack(spacing: 16) { images(c); unsubscribe } }
-                        Color.clear.frame(width: 0, height: 0)
-                    }
-                }
+                if inline, d.mode == .read { messageKeys(c) }
             }
             Spacer(minLength: 0)
             if d.phase == .ready, d.loaded {
@@ -589,8 +605,22 @@ private struct Footer: View {
                 }
             }
         }
-        .padding(.horizontal, Theme.margin)
-        .frame(height: 68)
+    }
+
+    private func messageKeys(_ c: Conversation) -> some View {
+        let bulk = c.letters.contains(where: \.bulk)
+        return HStack(spacing: 12) {
+            if !d.archives || d.search != nil { Hint(key: "M", label: "Inbox") { d.act(.inbox) }.help("Move to the inbox") }
+            if c.letters.count > 1 { Hint(key: "N P", label: "Pick mail") { d.pick(1) }.help("N and P pick a mail in the thread to reply to or forward") }
+            Hint(key: "⇧U", label: "Unread") { d.act(.unread) }
+            images(c)
+            if c.letters.contains(where: { $0.html != nil && $0.text != nil }) {
+                Hint(key: "H", label: d.flipped == c.id ? "As chosen" : "Text/HTML") { d.toggleView() }
+                    .help("Show the other version of this mail")
+            }
+            if bulk { unsubscribe }
+            if !d.files.isEmpty { Hint(key: "Space", label: "Files") { d.peek() }.help("⌘S in Quick Look saves the file showing") }
+        }
     }
 
     @ViewBuilder private func images(_ c: Conversation) -> some View {
