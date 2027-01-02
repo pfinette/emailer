@@ -90,11 +90,9 @@ final class DeskTests: XCTestCase {
         try await wait("mail loaded") { d.current != nil && !d.email.isEmpty }
         d.open()
         Mailroom.warm()
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 700),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: Beside.window, height: 700),
                               styleMask: [.borderless], backing: .buffered, defer: false)
-        let host = NSHostingView(rootView: RootView(d: d) { mode in
-            window.setContentSize(NSSize(width: mode == .reply ? 1200 : 600, height: 700))
-        })
+        let host = NSHostingView(rootView: RootView(d: d))
         host.sizingOptions = []
         window.contentView = host
         window.alphaValue = 0
@@ -103,19 +101,21 @@ final class DeskTests: XCTestCase {
         let web = Mailroom.web
         try await wait("reader attached") { web.window === window && web.frame.height > 100 }
         try await wait("message rendered") { !web.isLoading && web.url != nil }
+        let splitLeft = Beside.window - Beside.replyWidth(in: Beside.window)
         d.startReply(all: false)
-        try await wait("reply beside thread") { window.frame.width == 1200 }
+        try await wait("reply beside thread") { abs(web.frame.width - splitLeft) < 2 }
         try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(window.frame.width, Beside.window)
         XCTAssertTrue(web.window === window && !web.isHiddenOrHasHiddenAncestor)
         XCTAssertGreaterThan(web.visibleRect.height, 100)
         let text = try await web.evaluateJavaScript("document.body.innerText")
         XCTAssertTrue((text as? String)?.contains("Lena") == true)
         window.setContentSize(NSSize(width: 680, height: 700))
         try await wait("stacked reply") { web.frame.width == 680 && web.window === window }
-        window.setContentSize(NSSize(width: 1200, height: 700))
-        try await wait("side by side again") { web.frame.width == 600 && web.window === window }
+        window.setContentSize(NSSize(width: Beside.window, height: 700))
+        try await wait("side by side again") { abs(web.frame.width - splitLeft) < 2 && web.window === window }
         d.discard(try XCTUnwrap(d.reply))
-        try await wait("back to reader") { window.frame.width == 600 && web.window === window }
+        try await wait("back to centered reader") { web.frame.width == Beside.window && web.window === window }
     }
 
     func testTabWaitsForViewsNotReadYetAndSkipsEmptyOnes() async throws {

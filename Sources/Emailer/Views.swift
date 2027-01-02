@@ -3,28 +3,28 @@ import SwiftUI
 import WebKit
 import TextKit
 
-// One thing at a time: the inbox as a list, or one thread full width with the
-// newest mail on top. A reply opens to the right of the thread it answers, or above it in a
-// narrow window.
+// One fixed, spacious window: wide inbox with room to breathe, a centered reading column,
+// and an in-place split when replying. The window stays put as you move between modes.
 
 struct RootView: View {
     @ObservedObject var d: Desk
-    let onMode: (Desk.Mode) -> Void
 
     var body: some View {
         GeometryReader { g in
             let reply = d.mode == .reply ? d.reply : nil
             let beside = reply != nil && g.size.width >= Beside.least
+            let wide = g.size.width >= 920
+            let pad: CGFloat = wide ? 52 : Theme.margin
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
-                    Alerts(d: d).frame(height: 28).padding(.bottom, 10)
-                    Screen(d: d, beside: beside).frame(maxHeight: .infinity)
+                    Alerts(d: d, pad: pad).frame(height: 28).padding(.bottom, 10)
+                    Screen(d: d, beside: beside, wide: wide, pad: pad).frame(maxHeight: .infinity)
                     if let reply {
                         if !beside { ComposerBar(c: d, d: reply, isReply: true) }
                     } else if d.showsCover {
-                        CoverFooter(d: d)
+                        CoverFooter(d: d, pad: pad)
                     } else {
-                        Footer(d: d)
+                        Footer(d: d, pad: pad)
                     }
                 }
                 if beside, let reply {
@@ -33,8 +33,8 @@ struct RootView: View {
                         ComposerBar(c: d, d: reply, isReply: true)
                     }
                     // To sits level with the subject.
-                    .padding(.top, 34)
-                    .frame(width: Beside.reply)
+                    .padding(.top, 38)
+                    .frame(width: Beside.replyWidth(in: g.size.width))
                     .background(Theme.sheet)
                 }
             }
@@ -42,27 +42,21 @@ struct RootView: View {
         .background(Theme.body)
         .overlay(alignment: .top) { if d.palette != nil { Palette(d: d) } }
         .ignoresSafeArea()
-        .onChange(of: d.showsCover || d.current == nil ? Desk.Mode.list : d.mode, initial: true) {
-            _, mode in onMode(mode)
-        }
     }
 }
 
-/// The reply's column. The window grows by its width, so the thread keeps its line breaks.
+/// Layout geometry for the fixed wide window, centered reader and in-place reply split.
 enum Beside {
-    static let reader: CGFloat = 660 + 2 * Theme.margin
+    static let window: CGFloat = 1240
+    static let content: CGFloat = 660
+    static let reader: CGFloat = content + 2 * Theme.margin
     static let plain: CGFloat = 600
-    static let reply = plain
-    /// The narrowest window with room for both columns.
-    static let least: CGFloat = 1160
-    /// A window this wide already has room, so it stays as it is.
-    static let enough = reader + reply
+    /// The narrowest window with room for thread and reply side by side.
+    static let least: CGFloat = 1080
 
-    /// The window's width with room for the reply. Nil when it is wide enough, or the screen is too narrow
-    /// for two columns.
-    static func grown(_ width: CGFloat, on screen: CGFloat) -> CGFloat? {
-        let w = min(width + reply, enough, screen)
-        return w > width && w >= least ? w : nil
+    /// The reply column width when sitting beside the thread.
+    static func replyWidth(in total: CGFloat) -> CGFloat {
+        min(600, max(480, floor(total * 0.48)))
     }
 }
 
@@ -144,6 +138,7 @@ private struct PaletteRow: View {
 /// What went wrong, or what just happened, in words beside the window's own buttons.
 private struct Alerts: View {
     @ObservedObject var d: Desk
+    var pad: CGFloat = Theme.margin
 
     var body: some View {
         HStack {
@@ -159,13 +154,15 @@ private struct Alerts: View {
         .lineLimit(1)
         .offset(y: Theme.drop(13))
         .padding(.leading, 86)
-        .padding(.trailing, Theme.margin)
+        .padding(.trailing, pad)
     }
 }
 
 private struct Screen: View {
     @ObservedObject var d: Desk
     let beside: Bool
+    let wide: Bool
+    let pad: CGFloat
 
     var body: some View {
         switch d.phase {
@@ -189,16 +186,16 @@ private struct Screen: View {
             Loading(line: "Reading the inbox")
         case .ready:
             VStack(spacing: 0) {
-                ViewMenu(d: d)
+                ViewMenu(d: d, pad: pad)
                 if !d.rows.isEmpty {
-                    Rows(d: d)
+                    Rows(d: d, wide: wide, pad: pad)
                 } else if !d.loaded {
                     Spacer(minLength: 0)
                 } else if d.search == nil, d.box == .inbox || d.box.gated {
                     Rest(d: d)
                 } else {
                     Text(empty).font(Theme.sans(15)).foregroundStyle(Theme.soft).offset(y: Theme.drop(15))
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Theme.margin).padding(.top, 18)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, pad).padding(.top, 18)
                     Spacer(minLength: 0)
                 }
             }
@@ -304,6 +301,7 @@ private struct PlaneMark: View {
 /// and a gated view says when it was last delivered.
 private struct ViewMenu: View {
     @ObservedObject var d: Desk
+    var pad: CGFloat = Theme.margin
 
     var body: some View {
         Menu {
@@ -313,7 +311,8 @@ private struct ViewMenu: View {
             }
         } label: {
             Headline(text: d.search != nil ? d.searchTitle : d.box.title,
-                     side: d.search != nil ? "Search" : d.box.gated ? "Delivered \(when(d.delivered))" : "", selectable: false)
+                     side: d.search != nil ? "Search" : d.box.gated ? "Delivered \(when(d.delivered))" : "",
+                     selectable: false, pad: pad)
                 .contentShape(Rectangle())
         }
         .menuStyle(.button)
@@ -327,14 +326,28 @@ private struct ViewMenu: View {
 
 private struct Rows: View {
     @ObservedObject var d: Desk
+    let wide: Bool
+    let pad: CGFloat
     @State private var hover: String?
 
     var body: some View {
+        let now = Date()
+        let groups = d.rows.map { dayGroup($0.at, now: now) }
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(d.rows.enumerated()), id: \.element.id) { i, c in
-                        Row(c: c, me: d.mine, selected: i == d.sel, hovered: hover == c.id)
+                        if i == 0 || groups[i] != groups[i - 1] {
+                            Text(groups[i])
+                                .font(Theme.sans(12))
+                                .foregroundStyle(Theme.soft.opacity(0.75))
+                                .offset(y: Theme.drop(12))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 12)
+                                .padding(.top, i == 0 ? 4 : 22)
+                                .padding(.bottom, 6)
+                        }
+                        Row(c: c, me: d.mine, selected: i == d.sel, hovered: hover == c.id, wide: wide)
                             .onHover { hover = $0 ? c.id : (hover == c.id ? nil : hover) }
                             .onTapGesture {
                                 d.select(i)
@@ -346,8 +359,8 @@ private struct Rows: View {
                             .id(c.id)
                     }
                 }
-                .padding(.horizontal, Theme.margin - 12)
-                .padding(.vertical, 14)
+                .padding(.horizontal, pad - 12)
+                .padding(.vertical, 12)
                 .background(QuietScroller())
             }
             .onChange(of: d.sel) { _, i in
@@ -357,20 +370,26 @@ private struct Rows: View {
     }
 }
 
-/// Senders, subject, a star when there is one, and when. The selected thread sits on a highlighter swipe,
-/// unread ones get a dot in the margin, clear of the swipe.
+/// Senders, subject, a quiet snippet on wide windows, a star when there is one, and when.
+/// The selected thread sits on a highlighter swipe; unread ones get ink text and a dot in the margin.
 private struct Row: View {
     let c: Conversation
     let me: Set<String>
     let selected: Bool
     let hovered: Bool
+    let wide: Bool
 
     var body: some View {
         let active = selected || c.unread
+        let snip = wide ? (c.letters.last.map(Page.preview) ?? "") : ""
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(c.senders(me: me)).foregroundStyle(active ? Theme.ink : Theme.soft).frame(width: 150, alignment: .leading)
-                Text(c.subject.isEmpty ? "(no subject)" : c.subject).foregroundStyle(active ? Theme.ink : Theme.soft)
+                Text(c.senders(me: me))
+                    .foregroundStyle(active ? Theme.ink : Theme.soft)
+                    .frame(width: wide ? 172 : 150, alignment: .leading)
+                Text(c.subject.isEmpty ? "(no subject)" : c.subject)
+                    .foregroundStyle(active ? Theme.ink : Theme.soft)
+                    .layoutPriority(1)
             }
             .background {
                 if selected {
@@ -381,7 +400,13 @@ private struct Row: View {
                     .offset(y: -Theme.drop(15))
                 }
             }
-            Spacer(minLength: 0)
+            if !snip.isEmpty {
+                Text("—  \(snip)")
+                    .font(Theme.sans(14))
+                    .foregroundStyle(Theme.soft.opacity(active ? 0.85 : 0.65))
+                    .padding(.leading, 4)
+            }
+            Spacer(minLength: 16)
             if c.starred { Text("★").font(.system(size: 11)).foregroundStyle(selected ? Theme.ink : Theme.soft).accessibilityLabel("Starred") }
             Text(when(c.at)).font(Theme.sans(12)).foregroundStyle(selected ? Theme.ink : Theme.soft).fixedSize()
         }
@@ -389,7 +414,7 @@ private struct Row: View {
         .lineLimit(1)
         .offset(y: Theme.drop(15))
         .padding(.horizontal, 12)
-        .frame(height: 36)
+        .frame(height: 44)
         .background(RoundedRectangle(cornerRadius: 8).fill(Theme.sel).opacity(hovered && !selected ? 0.5 : 0))
         .overlay(alignment: .leading) {
             if c.unread { Circle().fill(Theme.ink).frame(width: 6, height: 6).offset(x: -10).accessibilityLabel("Unread") }
@@ -400,7 +425,7 @@ private struct Row: View {
     }
 }
 
-/// The subject, the reply box unless it sits beside, and the thread.
+/// The subject, the reply box unless it sits beside, and the thread. Centered on wide windows.
 private struct ThreadView: View {
     @ObservedObject var d: Desk
     let beside: Bool
@@ -409,6 +434,8 @@ private struct ThreadView: View {
         if let c = d.current {
             VStack(spacing: 0) {
                 Headline(text: c.subject.isEmpty ? "(no subject)" : c.subject, size: 22)
+                    .frame(maxWidth: Beside.reader, alignment: .leading)
+                    .frame(maxWidth: .infinity)
                 // Keep the shared web view mounted as the reply moves beside the thread.
                 GeometryReader { g in
                     VStack(spacing: 0) {
@@ -418,7 +445,7 @@ private struct ThreadView: View {
                         }
                         MailWeb(html: Mailroom.page(c, me: d.mine, flip: d.flipped == c.id, pick: d.pickedHere),
                                 remote: d.showsImages(c), expand: d.expand, focus: d.reply == nil)
-                            .padding(.top, d.reply != nil && !beside ? 14 : 10)
+                            .padding(.top, d.reply != nil && !beside ? 14 : 12)
                     }
                 }
             }
@@ -451,7 +478,6 @@ private struct MailWeb: NSViewRepresentable {
 @MainActor
 enum Mailroom {
     static var expanded = 0
-    static var onFormat: ((Bool) -> Void)?
     /// A click on an address in the page.
     static var onMail: ((Mailto) -> Void)?
     /// A click on a file name in the page.
@@ -476,7 +502,6 @@ enum Mailroom {
         let config = WKWebViewConfiguration()
         config.defaultWebpagePreferences.allowsContentJavaScript = false
         config.websiteDataStore = .nonPersistent()
-        config.userContentController.add(delegate, contentWorld: .defaultClient, name: "readerHTML")
         let w = WKWebView(frame: .zero, configuration: config)
         w.navigationDelegate = delegate
         w.underPageBackgroundColor = Theme.bodyNS
@@ -509,11 +534,7 @@ enum Mailroom {
 
     /// The view only ever shows the page Emailer hands it. Clicked web links go to the browser; forms,
     /// redirects and everything else that would leave the page are cancelled.
-    private final class Delegate: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
-        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard message.frameInfo.isMainFrame, let html = message.body as? Bool else { return }
-            Mailroom.onFormat?(html)
-        }
+    private final class Delegate: NSObject, WKNavigationDelegate {
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
             // Web and mail links only, so a mail can't open a file or start an app.
@@ -539,6 +560,7 @@ enum Mailroom {
 /// The cover's keys: everything that doesn't show mail, and esc for the inbox.
 private struct CoverFooter: View {
     @ObservedObject var d: Desk
+    var pad: CGFloat = Theme.margin
 
     var body: some View {
         HStack(spacing: 16) {
@@ -549,13 +571,14 @@ private struct CoverFooter: View {
             Spacer(minLength: 0)
             Hint(key: "esc", label: "Inbox") { d.uncover() }
         }
-        .padding(.horizontal, Theme.margin)
+        .padding(.horizontal, pad)
         .frame(height: 68)
     }
 }
 
 private struct Footer: View {
     @ObservedObject var d: Desk
+    var pad: CGFloat = Theme.margin
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -573,7 +596,7 @@ private struct Footer: View {
                 }
             }
         }
-        .padding(.horizontal, Theme.margin)
+        .padding(.horizontal, pad)
         .frame(height: 68)
     }
 
@@ -634,17 +657,23 @@ private struct Footer: View {
     }
 }
 
-/// New mail in its own window: the headline, then the composer with To, Cc, Bcc and Subject.
+/// New mail in its own window: centered writing column with labels hung in the left margin.
 struct NewMail: View {
     @ObservedObject var c: Desk
     @ObservedObject var d: Draft
 
     var body: some View {
         VStack(spacing: 0) {
-            Headline(text: "New mail", size: 22)
-            Composer(c: c, d: d, isReply: false)
+            VStack(spacing: 0) {
+                Headline(text: "New mail", size: 22, pad: Theme.margin + Composer.axis(isReply: false))
+                Composer(c: c, d: d, isReply: false)
+            }
+            .frame(maxWidth: 680)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             ComposerBar(c: c, d: d, isReply: false)
         }
+        .padding(.top, 28)
         .background(Theme.body)
+        .ignoresSafeArea()
     }
 }

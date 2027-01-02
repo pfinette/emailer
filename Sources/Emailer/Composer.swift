@@ -91,6 +91,10 @@ final class Draft: ObservableObject {
 struct Composer: View {
     enum Field: Hashable { case to, cc, bcc, subject, body }
 
+    /// Distance from the composer's inner left edge to the shared vertical text axis (right-aligned label + gap).
+    static func labelWidth(isReply: Bool) -> CGFloat { isReply ? 44 : 54 }
+    static func axis(isReply: Bool) -> CGFloat { labelWidth(isReply: isReply) + 16 }
+
     @ObservedObject var c: Desk
     @ObservedObject var d: Draft
     let isReply: Bool
@@ -107,7 +111,8 @@ struct Composer: View {
     var body: some View {
         let people = c.people
         let inset: CGFloat = sheet ? 20 : Theme.margin
-        let labelWidth: CGFloat = isReply ? (d.from != nil || !d.files.isEmpty || d.loadingFiles > 0 ? 42 : 32) : 58
+        let labelWidth = Self.labelWidth(isReply: isReply)
+        let textLead = inset + Self.axis(isReply: isReply)
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 if let f = d.from {
@@ -121,7 +126,7 @@ struct Composer: View {
                                 Unfold(label: f == .cc ? "Cc" : "Bcc", key: f == .cc ? "⌘⇧C" : "⌘⇧B") { open(f) }
                             }
                         }
-                        .padding(.trailing, 12)
+                        .padding(.trailing, 10)
                     }
                     .zIndex(4)
                 if shows(.cc) { RecipientField(label: "Cc", labelWidth: labelWidth, text: $d.cc, people: people, focus: $focus, me: .cc, suggesting: $d.suggesting, hushed: $d.hushed).zIndex(3) }
@@ -145,16 +150,17 @@ struct Composer: View {
                         .focused($focus, equals: .body)
                     if !d.signOff.isEmpty {
                         Text(d.signOff.joined(separator: "\n"))
-                            .font(Theme.sans(15))
-                            .lineSpacing(Theme.leading)
+                            .font(Theme.mono(15))
+                            .lineSpacing(Theme.monoLeading)
                             .foregroundStyle(Theme.soft)
-                            .padding(.top, 24 + Theme.leading)
+                            .padding(.top, 25)
                             .accessibilityLabel("Sign-off, added to every mail")
                     }
                 }
-                .padding(.horizontal, inset)
-                .padding(.top, 22)
-                .padding(.bottom, 14)
+                .padding(.leading, textLead)
+                .padding(.trailing, inset)
+                .padding(.top, 26)
+                .padding(.bottom, 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(QuietScroller())
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
@@ -194,8 +200,8 @@ private struct Files: View {
 
     var body: some View {
         // One file to a line, each as tall as the lines above.
-        HStack(alignment: .top, spacing: 0) {
-            Text("Files").font(Theme.sans(13)).foregroundStyle(Theme.soft).frame(width: labelWidth, height: 32, alignment: .leading)
+        HStack(alignment: .top, spacing: 6) {
+            Text("Files").font(Theme.sans(13)).foregroundStyle(Theme.soft).frame(width: labelWidth, height: 34, alignment: .trailing)
             VStack(alignment: .leading, spacing: 0) {
                 if d.loadingFiles > 0 { Text("Attaching…").foregroundStyle(Theme.soft) }
                 ForEach(Array(d.files.enumerated()), id: \.offset) { i, f in
@@ -206,11 +212,11 @@ private struct Files: View {
                             .buttonStyle(.plain).focusable(false).accessibilityLabel("Remove \(f.name)")
                     }
                     .lineLimit(1)
-                    .frame(height: 32)
+                    .frame(height: 34)
                 }
             }
             .font(Theme.sans(15))
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 10)
         }
     }
 
@@ -291,14 +297,15 @@ final class Styler: NSObject, NSTextStorageDelegate, NSLayoutManagerDelegate {
         InlineLink.render(lm, glyphs: glyphs, properties: properties, indexes: characterIndexes, font: font, range: range)
     }
 
-    static var regular: NSFont { NSFont(name: "Akkurat-Regular", size: 15) ?? .systemFont(ofSize: 15) }
+    static var regular: NSFont { Theme.monoNS(15) }
 
-    /// 24 pt lines, as the sign-off under it has.
+    /// 25 pt lines, matching the sign-off under it and the plain-text reader.
     static var base: [NSAttributedString.Key: Any] {
         let p = NSMutableParagraphStyle()
+        let line = ceil(regular.ascender - regular.descender + regular.leading)
         // Emoji would make their line taller.
-        p.maximumLineHeight = 24 - Theme.leading
-        p.lineSpacing = Theme.leading
+        p.maximumLineHeight = line
+        p.lineSpacing = max(0, 25 - line)
         return [.font: regular, .foregroundColor: NSColor(Theme.ink), .paragraphStyle: p]
     }
 
@@ -339,7 +346,8 @@ struct ComposerBar: View {
     }
 }
 
-/// A label and the value you type. The field shows its box only while it has the caret.
+/// A label hung right-aligned in the left margin, and the value you type on the shared vertical axis.
+/// The field shows its box only while it has the caret.
 private struct Line<Field: View>: View {
     let label: String
     let width: CGFloat
@@ -347,15 +355,15 @@ private struct Line<Field: View>: View {
     @ViewBuilder let field: Field
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 6) {
             // No drop here: a text field's cursor moves with an offset and would sit low in the box.
-            Text(label).font(Theme.sans(13)).foregroundStyle(Theme.soft).frame(width: width, alignment: .leading)
+            Text(label).font(Theme.sans(13)).foregroundStyle(Theme.soft).frame(width: width, alignment: .trailing)
             field
                 .textFieldStyle(.plain)
                 .font(Theme.sans(15))
                 .foregroundStyle(Theme.ink)
                 .tint(Color(.caret))
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 10)
                 .frame(height: 30)
                 .background {
                     if editing {
@@ -364,7 +372,7 @@ private struct Line<Field: View>: View {
                     }
                 }
         }
-        .frame(height: 32)
+        .frame(height: 34)
     }
 }
 
@@ -436,7 +444,7 @@ private struct RecipientField: View {
                 .padding(4)
                 .background(RoundedRectangle(cornerRadius: 8).fill(Theme.key).shadow(color: .black.opacity(0.12), radius: 9, y: 6))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.edge))
-                .padding(.leading, labelWidth)
+                .padding(.leading, labelWidth + 6)
                 .offset(y: 35)
             }
         }

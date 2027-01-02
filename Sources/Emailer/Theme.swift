@@ -32,6 +32,7 @@ enum Theme {
 
     /// Akkurat is a paid font, so the repo can't carry it. Macs without it get the system font.
     private static let akkurat = NSFont(name: "Akkurat-Regular", size: 12) != nil
+    private static let maple = NSFont(name: "MapleMono-Regular", size: 12) != nil
 
     static func sans(_ size: CGFloat) -> Font {
         akkurat ? .custom("Akkurat-Regular", fixedSize: size) : .system(size: size).monospacedDigit()
@@ -40,6 +41,20 @@ enum Theme {
     static func bold(_ size: CGFloat) -> Font {
         akkurat ? .custom("Akkurat-Bold", fixedSize: size) : .system(size: size, weight: .bold)
     }
+
+    static func mono(_ size: CGFloat) -> Font {
+        maple ? .custom("MapleMono-Regular", fixedSize: size) : .system(size: size, design: .monospaced)
+    }
+
+    static func monoNS(_ size: CGFloat) -> NSFont {
+        NSFont(name: "MapleMono-Regular", size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
+    }
+
+    /// Extra line spacing to give 15 pt Maple Mono (or system mono) a calm 25 pt line height.
+    static let monoLeading: CGFloat = {
+        let f = monoNS(15)
+        return max(0, 25 - ceil(f.ascender - f.descender + f.leading))
+    }()
 
     /// Akkurat sits high in its line box. This much lower, its capitals are centered.
     static func drop(_ size: CGFloat) -> CGFloat { akkurat ? size * 0.1 : 0 }
@@ -68,6 +83,7 @@ struct Headline: View {
     var size: CGFloat = 26
     /// A subject can be copied. A headline that opens a menu can't, or the words would take the click.
     var selectable = true
+    var pad: CGFloat = Theme.margin
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 16) {
@@ -78,7 +94,7 @@ struct Headline: View {
             Spacer(minLength: 0)
             Text(side).font(Theme.sans(13)).foregroundStyle(Theme.soft).fixedSize()
         }
-        .padding(.horizontal, Theme.margin)
+        .padding(.horizontal, pad)
         .padding(.top, 8)
     }
 }

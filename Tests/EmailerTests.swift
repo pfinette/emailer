@@ -14,40 +14,43 @@ final class EmailerTests: XCTestCase {
     }
 
     @MainActor
-    func testReaderFitsHTMLAndKeepsPlainTextShort() async throws {
+    func testReaderCentersColumnAndFitsHTML() async throws {
         var plain = letter("width-text", "A", at: 1, labels: ["UNREAD"])
+        plain.to = "me@example.org"
+        plain.cc = "jon@example.org"
         plain.text = "A plain message"
         var html = letter("width-html", "B", at: 2)
         html.html = "<body style='margin:0'><table width='660'><tr><td>Newsletter</td></tr></table></body>"
         let thread = Conversation(id: "width", history: "1", letters: [plain, html])
-        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: Beside.reader, height: 700))
-        web.loadHTMLString(Page.html(thread, me: []), baseURL: nil)
+        let page = Page.html(thread, me: ["me@example.org"])
+        XCTAssertTrue(page.contains("<div class=meta>To you <span class=addr>me@example.org</span></div><div class=meta>Cc jon@example.org</div>"))
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: Beside.window, height: 700))
+        web.loadHTMLString(page, baseURL: nil)
         for _ in 0..<500 where web.isLoading { try await Task.sleep(for: .milliseconds(10)) }
-        let widths = try await web.evaluateJavaScript("""
+        let metrics = try await web.evaluateJavaScript("""
         (() => {
-            const formats = []
-            window.webkit = {messageHandlers: {readerHTML: {postMessage: html => formats.push(html)}}}
             \(Page.finish)
+            const wrap = document.querySelector('.wrap').getBoundingClientRect()
             const frame = document.querySelector('iframe')
-            const mail = frame.closest('details')
-            const widths = [frame.clientWidth, frame.contentDocument.documentElement.scrollWidth,
+            return [Math.round(wrap.left), frame.clientWidth, frame.contentDocument.documentElement.scrollWidth,
                     document.querySelector('.text').clientWidth]
-            for (const open of [false, true]) {
-                mail.open = open
-                mail.dispatchEvent(new Event('toggle'))
-            }
-            return widths.concat(formats.map(Number))
         })()
         """)
-        XCTAssertEqual(widths as? [Int], [660, 660, 528, 1, 0, 1])
+        let values = try XCTUnwrap(metrics as? [Int])
+        XCTAssertEqual(values, [290, 660, 660, 600])
     }
 
-    func testReplyWidensTheWindowWithinTheScreen() {
-        XCTAssertEqual(Beside.grown(Beside.plain, on: 2000), 1200)
-        XCTAssertEqual(Beside.grown(Beside.reader, on: 2000), 1332)
-        XCTAssertEqual(Beside.grown(Beside.reader, on: 1180), 1180)
-        XCTAssertNil(Beside.grown(1500, on: 2000), "already wide")
-        XCTAssertNil(Beside.grown(Beside.reader, on: 1100), "no room for two columns")
+    func testReplyWidthAndDayGroups() {
+        XCTAssertEqual(Beside.replyWidth(in: 1240), 595)
+        XCTAssertEqual(Beside.replyWidth(in: 1500), 600)
+        XCTAssertEqual(Beside.replyWidth(in: 1080), 518)
+        let cal = Calendar.current
+        let now = cal.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 18))!
+        func ago(_ days: Int) -> Date { cal.date(byAdding: .day, value: -days, to: now)! }
+        XCTAssertEqual(dayGroup(now, now: now), "Today")
+        XCTAssertEqual(dayGroup(ago(1), now: now), "Yesterday")
+        XCTAssertEqual(dayGroup(ago(4), now: now), "This week")
+        XCTAssertEqual(dayGroup(ago(10), now: now), "Earlier")
     }
 
     func testConversationDropsDraftsAndTrashAndKeepsOldestFirst() throws {
@@ -215,6 +218,8 @@ final class EmailerTests: XCTestCase {
 
     func testBlankRunsCloseUpAndSentMailIsMine() {
         XCTAssertEqual(Page.text("a\n\n \n\n\t\nb"), "a\n\nb")
+        XCTAssertEqual(Page.renderedText("Dear all,\n\nFirst.\nSecond.\n\nBest,"),
+                       #"<div class="ln">Dear all,</div><div class="ln b">First.</div><div class="ln">Second.</div><div class="ln b">Best,</div>"#)
         let alias = letter("a", "Pascal <pascal@finette.com>", at: 1, labels: ["SENT"])
         let other = letter("b", "Lena <lena@esade.edu>", at: 2)
         XCTAssertTrue(alias.mine([]))

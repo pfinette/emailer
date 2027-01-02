@@ -19,10 +19,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// When g was pressed, for g i, g s and the other views.
     private var gAt: Date?
     private var watch: AnyCancellable?
-    private var mode = Desk.Mode.list
-    private var html = true
-    private var listWidth = Beside.reader
-    private var anchor: (preferred: CGFloat, actual: CGFloat)?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // EMAILER_APPEARANCE=dark|light pins the appearance, for screenshots.
@@ -47,14 +43,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // Wide enough for the reader's keys on one line.
         window.contentMinSize = NSSize(width: Beside.plain, height: 400)
         window.isReleasedWhenClosed = false
-        let host = NSHostingView(rootView: RootView(d: desk) { [weak self] mode in self?.fit(mode) })
+        let host = NSHostingView(rootView: RootView(d: desk))
         host.sizingOptions = []
         window.contentView = host
-        // Mirror Dodo's top-right inset on the primary display.
-        let visible = NSScreen.screens.first?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let gap: CGFloat = 12
-        window.setContentSize(NSSize(width: Beside.reader, height: min(780, visible.height * 0.8)))
-        window.setFrameTopLeftPoint(NSPoint(x: visible.minX + gap, y: visible.maxY - gap))
+        // One spacious window size at launch, never resized on mode switches. AppKit's center sits slightly above middle.
+        let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1440, height: 900)
+        window.setContentSize(NSSize(width: min(Beside.window, screen.width * 0.86),
+                                     height: min(820, screen.height * 0.82)))
+        window.center()
         // A demo run for screenshots leaves the keyboard where it is.
         if !brief {
             if desk.demo { window.orderFrontRegardless() } else { window.makeKeyAndOrderFront(nil) }
@@ -68,11 +64,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         Mailroom.onMail = { [weak desk] m in desk?.write(to: m) }
         Mailroom.onFile = { [weak desk] m, i in desk?.peek(message: m, index: i) }
         watch = desk.$compose.receive(on: RunLoop.main).sink { [weak self] d in self?.showNewMail(d) }
-        Mailroom.onFormat = { [weak self] html in
-            guard let self, self.html != html else { return }
-            self.html = html
-            if self.mode != .list { self.fit(self.mode) }
-        }
         desk.onKeys = { [weak self] in self?.showKeys() }
         desk.demoStart()
         takeMailLinks()
@@ -102,27 +93,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return .terminateLater
     }
 
-    private func fit(_ next: Desk.Mode) {
-        let previous = mode
-        mode = next
-        guard !window.styleMask.contains(.fullScreen), let screen = window.screen ?? NSScreen.main else { return }
-        let screenWidth = screen.visibleFrame.width
-        var frame = window.frame
-        if previous == .list { listWidth = frame.width }
-        let reader = html ? Beside.reader : Beside.plain
-        switch next {
-        case .list: frame.size.width = min(listWidth, screenWidth)
-        case .read: frame.size.width = reader
-        case .reply: frame.size.width = Beside.grown(reader, on: screenWidth) ?? reader
-        }
-
-        // Undo a shift at the screen edge unless the user moved the window.
-        let x = anchor.flatMap { $0.actual == frame.minX ? $0.preferred : nil } ?? frame.minX
-        frame.origin.x = max(screen.visibleFrame.minX, min(x, screen.visibleFrame.maxX - frame.width))
-        if frame != window.frame { window.setFrame(frame, display: false) }
-        anchor = (x, window.frame.minX)
-    }
-
     /// Opens a window for each new mail and closes it once the mail is sent or dropped.
     private func showNewMail(_ d: Draft?) {
         guard let d else {
@@ -133,19 +103,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return
         }
         if composer == nil {
+            let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1440, height: 900)
             let w = NSWindow(
-                contentRect: NSRect(origin: .zero, size: NSSize(width: 640, height: 560)),
+                contentRect: NSRect(origin: .zero, size: NSSize(width: min(820, screen.width * 0.72), height: min(640, screen.height * 0.76))),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                 backing: .buffered, defer: false
             )
             w.title = "New mail"
             w.titleVisibility = .hidden
             w.titlebarAppearsTransparent = true
+            w.isMovableByWindowBackground = true
             w.backgroundColor = Theme.bodyNS
-            w.contentMinSize = NSSize(width: 520, height: 400)
+            w.contentMinSize = NSSize(width: 540, height: 420)
             w.isReleasedWhenClosed = false
             w.delegate = self
-            if brief { w.center() } else { w.setFrameTopLeftPoint(NSPoint(x: window.frame.minX + 40, y: window.frame.maxY - 40)) }
+            w.center()
             composer = w
         }
         composer?.contentView = NSHostingView(rootView: NewMail(c: desk, d: d))
